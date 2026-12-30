@@ -95,7 +95,7 @@ describe('AnthropicClient', () => {
 })
 
 describe('pedido real a la API (SDK simulado)', () => {
-  const ctx = { hoy: '2026-11-22', personas: [], contactos: [] }
+  const ctx = { hoy: '2026-11-22', hora: '10:20', personas: [], contactos: [] }
 
   it('Contame: Haiku 5.5, 2000 tokens, herramienta forzada (any, una sola), guardar/preguntar y system con caché', async () => {
     const acciones = [{ tipo: 'pendiente', texto: 'Llamar al plomero' }]

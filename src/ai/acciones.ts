@@ -2,6 +2,7 @@
  * Acciones de Contame: validar lo que propone la IA, describirlo y editarlo en "Esto es lo que entendí".
  * Puro (sin servidor): lo usan la ruta de la IA, la de guardar y la pantalla de revisión.
  */
+import { horaCorta } from '@/domain/avisoHora'
 import { nombreCasa, validarEventoCasa, validarPersonaCasa, validarServicioCasa } from '@/domain/casas'
 import { validarContacto } from '@/domain/contactos'
 import { fechaLarga, validarRecordatorio } from '@/domain/recordatorios'
@@ -13,6 +14,9 @@ import type { Casa } from '@/domain/tipos'
 import type { Accion } from './contamePrompt'
 
 export type { Accion } from './contamePrompt'
+
+/** Un recordatorio sin hora dicha avisa a esta. */
+export const HORA_POR_DEFECTO = '09:00'
 
 const MMDD = /^(\d{2})-(\d{2})$/
 
@@ -87,9 +91,23 @@ export function validarAccion(raw: unknown, hoyStr: string): Accion | null {
       const { tipo, ...resto } = r.valor
       return { tipo: 'fecha', tipoFecha: tipo, ...resto, ...(sinFecha ? { dia: null } : {}) }
     }
+    case 'recordatorioUna': {
+      const iso = s('fecha').trim()
+      if (!esFechaIso(iso)) return null
+      return validarAccion({ tipo: 'recordatorio', repeticion: 'nunca', titulo: sacarFechaIso(s('titulo')).texto, dia: iso.slice(5), anio: Number(iso.slice(0, 4)), hora: o.hora }, hoyStr)
+    }
     case 'recordatorio': {
       const m = MMDD.exec(s('dia'))
       if (!m) return null
+      if (o.repeticion === 'nunca') {
+        const dicha = (opc('hora') ?? '').trim() || HORA_POR_DEFECTO
+        const hora = /^\d:\d\d$/.test(dicha) ? `0${dicha}` : dicha
+        const u = validarRecordatorio({
+          titulo: t('titulo'), dia: Number(m[2]), mes: Number(m[1]), anio: entero('anio', NaN), repeticion: 'nunca', avisarDiasAntes: 0, hora, avisoMinutos: entero('avisoMinutos', 0),
+        })
+        if (!u.ok || u.valor.dia === null || u.valor.anio === undefined || !u.valor.hora) return null
+        return { tipo: 'recordatorio', titulo: u.valor.titulo, dia: u.valor.dia, avisarDiasAntes: 0, repeticion: 'nunca', anio: u.valor.anio, hora: u.valor.hora, avisoMinutos: u.valor.avisoMinutos ?? 0 }
+      }
       const r = validarRecordatorio({ titulo: t('titulo'), dia: Number(m[2]), mes: Number(m[1]), avisarDiasAntes: entero('avisarDiasAntes', 30) })
       if (!r.ok || r.valor.dia === null) return null
       return { tipo: 'recordatorio', titulo: r.valor.titulo, dia: r.valor.dia, avisarDiasAntes: r.valor.avisarDiasAntes }
@@ -145,7 +163,9 @@ export function describir(a: Accion): string {
     case 'fecha':
       if (a.repeticion === 'nunca' && a.dia && a.anioEvento) return `Calendario: ${a.nombre} (${diaCorto(`${a.anioEvento}-${a.dia}`)}${a.hora ? `, ${a.hora}` : ''})`
       return `Calendario: ${NOMBRE_FECHA[a.tipoFecha]} de ${a.nombre} (${a.dia ? fechaLarga(a.dia) : 'falta la fecha'})`
-    case 'recordatorio': return `Recordatorios: ${a.titulo} (${fechaLarga(a.dia)})`
+    case 'recordatorio':
+      if (a.repeticion === 'nunca' && a.anio && a.hora) return `Recordatorios: ${a.titulo} (${diaCorto(`${a.anio}-${a.dia}`)}, ${horaCorta(a.hora)})`
+      return `Recordatorios: ${a.titulo} (${fechaLarga(a.dia)})`
     case 'vencimiento': return `Vencimientos: ${a.titulo} (${fechaCompleta(a.fecha)})`
   }
 }
@@ -154,7 +174,7 @@ export function describir(a: Accion): string {
 
 /** A qué sección va cada fila (lo que se elige en "Va en"). */
 export type SeccionContame =
-  | 'pendiente' | 'nota' | 'cumple' | 'unaVez' | 'otra' | 'recordatorio' | 'vencEmpresa' | 'vencPersonal' | 'contacto'
+  | 'pendiente' | 'nota' | 'cumple' | 'unaVez' | 'otra' | 'recordatorioUna' | 'recordatorio' | 'vencEmpresa' | 'vencPersonal' | 'contacto'
   | 'eventoPortofino' | 'eventoMalibu' | 'personaPortofino' | 'personaMalibu' | 'servicioPortofino' | 'servicioMalibu'
 
 export const SECCIONES_CONTAME: [SeccionContame, string][] = [
@@ -163,7 +183,8 @@ export const SECCIONES_CONTAME: [SeccionContame, string][] = [
   ['cumple', 'Calendario · cumpleaños'],
   ['unaVez', 'Calendario · una vez (reunión, viaje…)'],
   ['otra', 'Calendario · todos los años'],
-  ['recordatorio', 'Recordatorios'],
+  ['recordatorioUna', 'Recordatorios · una vez'],
+  ['recordatorio', 'Recordatorios · todos los años'],
   ['vencEmpresa', 'Vencimientos · empresa'],
   ['vencPersonal', 'Vencimientos · personal'],
   ['contacto', 'Contactos'],
@@ -184,6 +205,7 @@ export function seccionDe(a: Accion): SeccionContame {
     case 'personaCasa': return deCasa('persona', a.casa)
     case 'servicioCasa': return deCasa('servicio', a.casa)
     case 'fecha': return a.repeticion === 'nunca' ? 'unaVez' : a.tipoFecha
+    case 'recordatorio': return a.repeticion === 'nunca' ? 'recordatorioUna' : 'recordatorio'
     case 'vencimiento': return a.ambito === 'empresa' ? 'vencEmpresa' : 'vencPersonal'
     default: return a.tipo
   }
@@ -191,7 +213,7 @@ export function seccionDe(a: Accion): SeccionContame {
 
 /** Qué fecha pide la sección: completa (día, mes y año), día y mes, día y mes opcional, o ninguna. */
 export function fechaQuePide(s: SeccionContame): 'completa' | 'completaOpcional' | 'diaMes' | 'diaMesOpcional' | null {
-  if (s === 'vencEmpresa' || s === 'vencPersonal' || s === 'unaVez' || s.startsWith('evento')) return 'completa'
+  if (s === 'vencEmpresa' || s === 'vencPersonal' || s === 'unaVez' || s === 'recordatorioUna' || s.startsWith('evento')) return 'completa'
   if (s === 'pendiente') return 'completaOpcional'
   if (s === 'otra' || s === 'recordatorio') return 'diaMes'
   if (s === 'cumple') return 'diaMesOpcional'
@@ -205,6 +227,7 @@ export function etiquetaTexto(s: SeccionContame): string {
   if (s === 'unaVez') return 'Qué es'
   if (s.startsWith('evento')) return 'Qué pasó'
   if (s.startsWith('servicio')) return 'Servicio'
+  if (s === 'recordatorioUna') return 'Qué te recuerdo'
   if (s === 'recordatorio') return 'Qué hay que gestionar'
   if (s === 'vencEmpresa' || s === 'vencPersonal') return 'Qué vence'
   return 'Nombre'
@@ -219,7 +242,7 @@ export interface Edicion {
   rol?: string
   /** solo Servicios: el número o dato */
   valor?: string
-  /** solo Calendario una vez: HH:MM opcional */
+  /** Calendario una vez (opcional) y Recordatorios una vez: HH:MM */
   hora?: string
 }
 
@@ -242,6 +265,7 @@ export function edicionDe(a: Accion, hoyStr: string): Edicion {
     : a.tipo === 'vencimiento' ? deIso(a.fecha)
       : a.tipo === 'pendiente' && a.fecha ? deIso(a.fecha)
       : a.tipo === 'fecha' && a.repeticion === 'nunca' && a.dia && a.anioEvento ? deIso(`${a.anioEvento}-${a.dia}`)
+      : a.tipo === 'recordatorio' && a.anio ? deIso(`${a.anio}-${a.dia}`)
       : a.tipo === 'recordatorio' ? deMmdd(a.dia, hoyStr)
         : a.tipo === 'fecha' && a.dia ? deMmdd(a.dia, hoyStr)
           : null
@@ -249,7 +273,7 @@ export function edicionDe(a: Accion, hoyStr: string): Edicion {
     seccion: seccionDe(a), texto: textoPrincipal(a), fecha,
     ...(a.tipo === 'personaCasa' ? { rol: a.rol } : {}),
     ...(a.tipo === 'servicioCasa' ? { valor: a.valor ?? '' } : {}),
-    ...(a.tipo === 'fecha' && a.hora ? { hora: a.hora } : {}),
+    ...((a.tipo === 'fecha' || a.tipo === 'recordatorio') && a.hora ? { hora: a.hora } : {}),
   }
 }
 
@@ -268,11 +292,12 @@ export function aplicarEdicion(a: Accion, e: Edicion, hoyStr: string): { ok: tru
   const texto = e.texto.trim()
   if (!texto) return { ok: false, error: `Escribí ${etiquetaTexto(e.seccion) === 'Nombre' ? 'el nombre' : 'el texto'}.` }
   const pide = fechaQuePide(e.seccion)
-  const f = e.fecha
+  // un recordatorio sin día es para hoy
+  const f = e.fecha ?? (e.seccion === 'recordatorioUna' ? deIso(hoyStr) : null)
   if (pide && pide !== 'diaMesOpcional' && pide !== 'completaOpcional' && !f) return { ok: false, error: pide === 'completa' ? 'Elegí la fecha.' : 'Elegí el día y el mes.' }
   if (f && pide && !fechaReal(pide.startsWith('completa') ? f : { ...f, anio: 2000 })) return { ok: false, error: 'Revisá la fecha.' }
   const hora = (e.hora ?? '').trim()
-  if (e.seccion === 'unaVez' && hora && !/^([01]\d|2[0-3]):[0-5]\d$/.test(hora)) return { ok: false, error: 'Revisá la hora.' }
+  if ((e.seccion === 'unaVez' || e.seccion === 'recordatorioUna') && hora && !/^([01]\d|2[0-3]):[0-5]\d$/.test(hora)) return { ok: false, error: 'Revisá la hora.' }
   const iso = f ? `${f.anio}-${dos(f.mes)}-${dos(f.dia)}` : ''
   const mmdd = f ? `${dos(f.mes)}-${dos(f.dia)}` : ''
   const v = a as Record<string, unknown>
@@ -285,7 +310,8 @@ export function aplicarEdicion(a: Accion, e: Edicion, hoyStr: string): { ok: tru
     case 'cumple': raw = { tipo: 'fecha', tipoFecha: 'cumple', nombre: texto, dia: mmdd, ...(a.tipo === 'fecha' ? { anioNacimiento: a.anioNacimiento } : {}) }; break
     case 'unaVez': raw = { tipo: 'fecha', tipoFecha: 'otra', repeticion: 'nunca', nombre: texto, fecha: iso, ...(hora ? { hora } : {}) }; break
     case 'otra': raw = { tipo: 'fecha', tipoFecha: 'otra', nombre: texto, dia: mmdd }; break
-    case 'recordatorio': raw = { tipo: 'recordatorio', titulo: texto, dia: mmdd, avisarDiasAntes: a.tipo === 'recordatorio' ? a.avisarDiasAntes : 30 }; break
+    case 'recordatorioUna': raw = { tipo: 'recordatorioUna', titulo: texto, fecha: iso, hora }; break
+    case 'recordatorio': raw = { tipo: 'recordatorio', titulo: texto, dia: mmdd, avisarDiasAntes: a.tipo === 'recordatorio' && a.repeticion !== 'nunca' ? a.avisarDiasAntes : 30 }; break
     case 'vencEmpresa': case 'vencPersonal':
       raw = { tipo: 'vencimiento', titulo: texto, ambito: e.seccion === 'vencEmpresa' ? 'empresa' : 'personal', fecha: iso, avisarDiasAntes: a.tipo === 'vencimiento' ? a.avisarDiasAntes : 7 }
       break

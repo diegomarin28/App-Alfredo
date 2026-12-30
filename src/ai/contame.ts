@@ -1,11 +1,13 @@
 import type { Repo, Tabla } from '@/data/repo'
 import { normalizarBusqueda } from '@/domain/contactos'
-import { hoy } from '@/domain/fechas'
+import { ahora, hoy } from '@/domain/fechas'
+import { valoresIniciales } from '@/domain/formRecordatorio'
+import { agendaAlGuardar, validarMomento } from '@/domain/recordatorios'
 import { esMuletilla, sinMuletillas } from '@/domain/muletillas'
 import { corregirNombres } from '@/domain/nombres'
 import { fechasLegibles } from '@/domain/fechaTexto'
 import { MAX_NOTA } from '@/domain/vencimientos'
-import { describir, textoLegible, textoLibre, validarAccion } from './acciones'
+import { describir, HORA_POR_DEFECTO, textoLegible, textoLibre, validarAccion } from './acciones'
 import { MODELO_CONTAME, type AiArgs, type AiClient } from './client'
 import { construirSistema, construirUsuario, HERRAMIENTAS, type Accion, type ContextoContame, type Opcion } from './contamePrompt'
 import type { EmailSender } from './email'
@@ -44,12 +46,15 @@ const esOtraCosa = (s: string) => normalizarBusqueda(s).startsWith('otra cosa')
 /** Nombres que se le pasan a la IA para que los escriba bien (como mucho). */
 const MAX_NOMBRES = 300
 
+const horaDe = (d: Date) => new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Montevideo', hour: '2-digit', minute: '2-digit' }).format(d)
+
 export async function contextoContame(repo: Repo): Promise<ContextoContame> {
   const [personas, contactos, fechas] = await Promise.all([repo.personasCasa.list(), repo.contactos.list(), repo.fechas.list()])
   // ronda 6: los nombres y apellidos que ya hay en Calendario, Contactos y Casas
   const nombres = [...new Set([...fechas, ...contactos, ...personas].map((x) => x.nombre.trim()).filter(Boolean))]
   return {
     hoy: hoy(),
+    hora: horaDe(ahora()),
     personas: personas.map((p) => ({ nombre: p.nombre, rol: p.rol, casa: p.casa })),
     contactos: contactos.map((c) => c.nombre),
     nombres: nombres.slice(0, MAX_NOMBRES),
@@ -104,14 +109,32 @@ async function crear(repo: Repo, a: Accion, loteId: string): Promise<string> {
       const { tipo: _t, tipoFecha, ...datos } = a
       return (await repo.fechas.create({ ...datos, tipo: tipoFecha, loteId })).id
     }
-    case 'recordatorio': return (await repo.recordatorios.create({ titulo: a.titulo, dia: a.dia, avisarDiasAntes: a.avisarDiasAntes, loteId })).id
+    case 'recordatorio': if (a.repeticion === 'nunca') {
+      const { tipo: _t, ...datos } = a
+      const { avisarEn, ocurrencia } = agendaAlGuardar({ ...datos, repeticion: 'nunca', posponerDias: 15 }, null, ahora())
+      return (await repo.recordatorios.create({ ...datos, ...(avisarEn && ocurrencia ? { avisarEn, ocurrencia } : {}), loteId })).id
+    }
+    return (await repo.recordatorios.create({ titulo: a.titulo, dia: a.dia, avisarDiasAntes: a.avisarDiasAntes, loteId })).id
     case 'vencimiento': return (await repo.vencimientos.create({
       titulo: a.titulo, ambito: a.ambito, fecha: a.fecha, avisarDiasAntes: a.avisarDiasAntes, hecho: false, loteId,
     })).id
   }
 }
 
+/** Mientras la base no tenga las columnas de hora, un recordatorio con hora va al Calendario, con su hora. */
+function sinHoras(a: Accion): Accion {
+  if (a.tipo !== 'recordatorio' || !a.hora) return a
+  return { tipo: 'fecha', tipoFecha: 'otra', repeticion: 'nunca', nombre: a.titulo, dia: a.dia, anioEvento: a.anio, hora: a.hora }
+}
+
 // ---------- propuesta ----------
+
+/** "Recordame hoy…" sin hora: las 9, o la próxima en punto si las 9 ya pasaron. */
+function conHora(cruda: unknown): unknown {
+  const o = cruda as Record<string, unknown> | null
+  if (!o || typeof o !== 'object' || o.tipo !== 'recordatorioUna' || (typeof o.hora === 'string' && o.hora.trim()) || o.fecha !== hoy() || horaDe(ahora()) < HORA_POR_DEFECTO) return cruda
+  return { ...o, ...valoresIniciales(ahora()) }
+}
 
 /** Los textos de una acción pasan por el diccionario de nombres (Henrique → Gericke). */
 function corregirAccion(a: Accion, nombres: string[]): Accion {
@@ -175,11 +198,16 @@ export const ERROR_REVISAR = 'Revisá lo que entendí: hay algo que no se puede 
 /** "Guardar todo": valida de nuevo cada fila (vienen del teléfono) y guarda todo con un mismo loteId. */
 export async function guardarPropuesta(repo: Repo, crudas: unknown[], hoyStr: string): Promise<Guardados | { error: string }> {
   if (crudas.length === 0 || crudas.length > MAX_ACCIONES) return { error: 'No hay nada para guardar.' }
+  const conHoras = await repo.soportaHoras()
   const acciones: Accion[] = []
   for (const c of crudas) {
     const a = validarAccion(c, hoyStr)
     if (!a) return { error: ERROR_REVISAR }
-    acciones.push(a)
+    if (a.tipo === 'recordatorio' && a.repeticion === 'nunca') {
+      const m = validarMomento({ ...a, repeticion: 'nunca', posponerDias: 15 }, null, ahora())
+      if (!m.ok) return { error: `${m.error} Corregí «${a.titulo}».` }
+    }
+    acciones.push(conHoras ? a : sinHoras(a))
   }
   const loteId = crypto.randomUUID()
   const guardado: Guardado[] = []
@@ -268,5 +296,6 @@ export async function contame(repo: Repo, ai: AiClient, email: EmailSender, entr
     return c
   }
   if ('sinClasificar' in c) return { propuesta: armarPropuesta([], [], texto, hoyStr, ctx.nombres) }
-  return { propuesta: armarPropuesta(c.acciones, c.noEntendi, texto, hoyStr, ctx.nombres) }
+  const p = armarPropuesta(c.acciones.map(conHora), c.noEntendi, texto, hoyStr, ctx.nombres)
+  return { propuesta: (await repo.soportaHoras()) ? p : { ...p, acciones: p.acciones.map(sinHoras) } }
 }

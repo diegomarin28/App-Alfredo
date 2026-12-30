@@ -385,3 +385,42 @@ test('ronda 12: sin el cartel de "¿No ves el 🎤 en el teclado?"', async ({ pa
   await expect(page.getByText('Tocá el 🎤 del teclado (abajo a la derecha) y hablá')).toBeVisible()
   await expect(page.getByText(/No ves el 🎤/)).toHaveCount(0)
 })
+
+test('"Recordame…": se revisa con día y hora, se corrige y se guarda en Recordatorios', async ({ page }) => {
+  await resetear(page, { ahora: '2026-12-30T13:20:00.000Z', sinSeed: true })
+  await entrarComo(page, 'owner')
+  await guion(page, [{
+    texto: '', toolName: 'guardar',
+    toolInput: { acciones: [
+      { tipo: 'recordatorioUna', titulo: 'Llamar al médico', fecha: '2026-12-31', hora: '09:00' },
+      { tipo: 'pendiente', texto: 'Comprar pilas' },
+    ] },
+  }])
+  await page.goto('/contame')
+  await page.getByRole('button', { name: /Prefiero escribir/ }).click()
+  await page.getByLabel('Lo que querés guardar').fill('Recordame mañana a las 9 llamar al médico')
+  await page.getByRole('button', { name: 'Listo', exact: true }).click()
+  const lista = page.getByRole('list', { name: 'Lo que voy a guardar' })
+  await expect(lista.getByRole('listitem').filter({ hasText: 'Llamar al médico' })).toContainText('Llamar al médico (jueves 31/12, 9:00)')
+  // la tarea pasa a recordatorio: arranca hoy, a la próxima hora en punto
+  await lista.getByRole('button', { name: 'Corregir: Comprar pilas' }).click()
+  const hoja = page.getByRole('dialog', { name: 'Corregir' })
+  await hoja.getByLabel('Va en').selectOption('recordatorioUna')
+  await expect(hoja.getByLabel('Fecha')).toHaveValue('2026-12-30')
+  await expect(hoja.getByLabel('Hora')).toHaveValue('11:00')
+  await hoja.getByLabel('Hora').fill('08:00')
+  await hoja.getByRole('button', { name: 'Listo' }).click()
+  await page.getByRole('button', { name: 'Guardar todo' }).click()
+  await expect(page.getByText('Esa hora ya pasó. Corregí «Comprar pilas».')).toBeVisible()
+  await lista.getByRole('button', { name: /Corregir: Comprar pilas/ }).click()
+  await hoja.getByLabel('Hora').fill('18:00')
+  await hoja.getByRole('button', { name: 'Listo' }).click()
+  await page.getByRole('button', { name: 'Guardar todo' }).click()
+  await expect(page.getByRole('button', { name: 'Deshacer' })).toBeVisible()
+  // tocando, como él: un goto acá pisa la recarga de datos de la pantalla
+  await page.getByRole('link', { name: 'Inicio' }).last().click()
+  await page.getByRole('main').getByRole('link', { name: /^Recordatorios/ }).click()
+  const todos = page.getByRole('region', { name: 'Todos los recordatorios' })
+  await expect(todos.getByRole('listitem').filter({ hasText: 'Llamar al médico' })).toContainText('mañana · 9:00 · una vez')
+  await expect(todos.getByRole('listitem').filter({ hasText: 'Comprar pilas' })).toContainText('hoy · 18:00 · una vez')
+})

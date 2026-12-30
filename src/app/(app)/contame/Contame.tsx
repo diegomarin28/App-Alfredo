@@ -52,7 +52,7 @@ function useSegundos(activo: boolean): number {
   return s
 }
 
-export default function Contame({ ultimos, hoy }: { ultimos: Guardado[]; hoy: string }) {
+export default function Contame({ ultimos, hoy, ahoraIso }: { ultimos: Guardado[]; hoy: string; ahoraIso: string }) {
   const router = useRouter()
   const montado = useSyncExternalStore(nada, () => true, () => false)
   const [fase, setFase] = useState<Fase>('inicio')
@@ -385,7 +385,7 @@ export default function Contame({ ultimos, hoy }: { ultimos: Guardado[]; hoy: st
 
           {vista === 'propuesta' && (
             <Revision
-              filas={filas} setFilas={setFilas} dudas={dudas} setDudas={setDudas} aviso={aviso} hoy={hoy} cargando={cargando}
+              filas={filas} setFilas={setFilas} dudas={dudas} setDudas={setDudas} aviso={aviso} hoy={hoy} ahoraIso={ahoraIso} cargando={cargando}
               onGuardar={guardarTodo} onCancelar={otraCosa}
             />
           )}

@@ -19,6 +19,7 @@ if (!key) {
 const texto = process.argv[2] ?? 'Ayer le pagué a Simón el jardín. El 10 de diciembre vence la patente. Llamar al plomero.'
 const ctx = {
   hoy: new Date().toLocaleDateString('en-CA', { timeZone: 'America/Montevideo' }),
+  hora: new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Montevideo', hour: '2-digit', minute: '2-digit' }),
   personas: [
     { nombre: 'Simón', rol: 'Jardinero', casa: 'portofino' as const },
     { nombre: 'Raúl', rol: 'Jardinero', casa: 'malibu' as const },

@@ -4,10 +4,11 @@ import { Boton, Card, CampoSelect, Field, IconoTile, Lista, Sheet, clasesFechaHo
 import { Segmentado } from '@/components/controles'
 import { clasesElegir } from '@/components/campos'
 import { Icono, type NombreIcono } from '@/components/iconos'
+import { valoresIniciales } from '@/domain/formRecordatorio'
 import { MESES } from '@/domain/validarFecha'
 import { MAX_PENDIENTE } from '@/domain/vencimientos'
 import {
-  aplicarEdicion, edicionDe, etiquetaTexto, fechaQuePide, filaPropuesta, SECCIONES_CONTAME,
+  aplicarEdicion, edicionDe, HORA_POR_DEFECTO, etiquetaTexto, fechaQuePide, filaPropuesta, SECCIONES_CONTAME,
   type Accion, type Edicion, type FechaEdicion, type SeccionContame,
 } from '@/ai/acciones'
 
@@ -29,13 +30,20 @@ const accionDeDuda = (d: DudaRevision): Accion => (d.texto.length <= MAX_PENDIEN
 type Editando = { fila: FilaRevision } | { duda: DudaRevision }
 
 /** Hoja para corregir una fila: el texto, la fecha y a qué sección va. */
-function EditarFila({ accion, hoy, onListo }: { accion: Accion; hoy: string; onListo: (a: Accion) => void }) {
+function EditarFila({ accion, hoy, ahoraIso, onListo }: { accion: Accion; hoy: string; ahoraIso: string; onListo: (a: Accion) => void }) {
   const inicial = edicionDe(accion, hoy)
   const [e, setE] = useState<Edicion>(inicial)
   const [error, setError] = useState('')
   const pide = fechaQuePide(e.seccion)
   const anioHoy = Number(hoy.slice(0, 4))
   const cambiar = (c: Partial<Edicion>) => { setError(''); setE((x) => ({ ...x, ...c })) }
+  /** Un recordatorio de una vez arranca para hoy, a la próxima hora en punto, si no tenía día ni hora. */
+  function cambiarSeccion(seccion: SeccionContame) {
+    if (seccion !== 'recordatorioUna') return cambiar({ seccion })
+    const v = valoresIniciales(new Date(ahoraIso))
+    const [anio, mes, dia] = v.fecha.split('-').map(Number)
+    cambiar({ seccion, fecha: e.fecha ?? { anio, mes, dia }, hora: e.hora || (e.fecha && iso !== v.fecha ? HORA_POR_DEFECTO : v.hora) })
+  }
   const cambiarFecha = (c: Partial<FechaEdicion>) => setE((x) => {
     const f = { anio: x.fecha?.anio ?? anioHoy, mes: x.fecha?.mes ?? NaN, dia: x.fecha?.dia ?? NaN, ...c }
     return { ...x, fecha: Number.isNaN(f.mes) && Number.isNaN(f.dia) ? null : f }
@@ -55,7 +63,7 @@ function EditarFila({ accion, hoy, onListo }: { accion: Accion; hoy: string; onL
     <form onSubmit={guardar} className="space-y-4" noValidate>
       <CampoSelect id="revision-seccion" label="Va en">
         {(p) => (
-          <select {...p} value={e.seccion} onChange={(x) => cambiar({ seccion: x.target.value as SeccionContame })} className={clasesSelect}>
+          <select {...p} value={e.seccion} onChange={(x) => cambiarSeccion(x.target.value as SeccionContame)} className={clasesSelect}>
             {SECCIONES_CONTAME.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
           </select>
         )}
@@ -86,8 +94,8 @@ function EditarFila({ accion, hoy, onListo }: { accion: Accion; hoy: string; onL
           />
         </Field>
       )}
-      {e.seccion === 'unaVez' && (
-        <Field label="Hora (opcional)">
+      {(e.seccion === 'unaVez' || e.seccion === 'recordatorioUna') && (
+        <Field label={e.seccion === 'unaVez' ? 'Hora (opcional)' : 'Hora'}>
           <input type="time" value={e.hora ?? ''} onChange={(x) => cambiar({ hora: x.target.value })} className={clasesFechaHora} />
         </Field>
       )}
@@ -117,10 +125,10 @@ function EditarFila({ accion, hoy, onListo }: { accion: Accion; hoy: string; onL
  * "Esto es lo que entendí" (ronda 6): Contame revisa antes de guardar. Cada ítem es una fila; tocarla la corrige
  * y la ✕ la saca. Lo que no entendió va aparte, con "Guardar como nota" o "Descartar" (por defecto, descartar).
  */
-export default function Revision({ filas, setFilas, dudas, setDudas, aviso, hoy, cargando, onGuardar, onCancelar }: {
+export default function Revision({ filas, setFilas, dudas, setDudas, aviso, hoy, ahoraIso, cargando, onGuardar, onCancelar }: {
   filas: FilaRevision[]; setFilas: (f: FilaRevision[]) => void
   dudas: DudaRevision[]; setDudas: (d: DudaRevision[]) => void
-  aviso: string | null; hoy: string; cargando: boolean
+  aviso: string | null; hoy: string; ahoraIso: string; cargando: boolean
   onGuardar: (acciones: Accion[]) => void; onCancelar: () => void
 }) {
   const [editando, setEditando] = useState<Editando | null>(null)
@@ -191,13 +199,13 @@ export default function Revision({ filas, setFilas, dudas, setDudas, aviso, hoy,
       <Sheet abierto={editando !== null} onCerrar={() => setEditando(null)} titulo="Corregir">
         {editando && 'fila' in editando && (
           <EditarFila
-            key={editando.fila.id} accion={editando.fila.accion} hoy={hoy}
+            key={editando.fila.id} accion={editando.fila.accion} hoy={hoy} ahoraIso={ahoraIso}
             onListo={(a) => { setFilas(filas.map((x) => (x.id === editando.fila.id ? { ...x, accion: a } : x))); setEditando(null) }}
           />
         )}
         {editando && 'duda' in editando && (
           <EditarFila
-            key={editando.duda.id} accion={accionDeDuda(editando.duda)} hoy={hoy}
+            key={editando.duda.id} accion={accionDeDuda(editando.duda)} hoy={hoy} ahoraIso={ahoraIso}
             // ya sabe dónde va: pasa a "Lo que voy a guardar"
             onListo={(a) => { setDudas(dudas.filter((x) => x.id !== editando.duda.id)); setFilas([...filas, { id: editando.duda.id, accion: a }]); setEditando(null) }}
           />
