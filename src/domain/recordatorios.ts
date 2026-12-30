@@ -6,6 +6,7 @@ import { hoyMontevideo } from './fechas'
 import { MESES, validarDiaMes } from './validarFecha'
 
 export function chipAviso(dias: number): string {
+  if (dias === 0) return 'ese día'
   if (dias >= 30 && dias % 30 === 0) return `${cantidad(dias / 30, 'mes')} antes`
   if (dias >= 7 && dias % 7 === 0) return `${cantidad(dias / 7, 'semana')} antes`
   return `${cantidad(dias, 'día')} antes`

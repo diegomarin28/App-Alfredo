@@ -7,17 +7,22 @@ export const OPCIONES_AVISO = [
   { clave: 'meses', texto: '2 meses', dias: 60 },
 ] as const
 
+/** Solo Recordatorios. */
+export const MISMO_DIA = { clave: 'mismo', texto: 'El mismo día', dias: 0 } as const
+
 export const UNIDADES_AVISO = [['dias', 'días'], ['semanas', 'semanas'], ['meses', 'meses']] as const
 export type UnidadAviso = (typeof UNIDADES_AVISO)[number][0]
 const POR_UNIDAD: Record<UnidadAviso, number> = { dias: 1, semanas: 7, meses: 30 }
 
 export function claveAviso(dias: number): string {
+  if (dias === 0) return MISMO_DIA.clave
   return OPCIONES_AVISO.find((o) => o.dias === dias)?.clave ?? 'otro'
 }
 
 /** Días de aviso según la opción; "otro": N en la unidad elegida. */
 export function diasAviso(aviso: string, otro: string, unidad: UnidadAviso = 'dias'): number {
   if (aviso === 'otro') return otro.trim() ? Number(otro) * POR_UNIDAD[unidad] : NaN // vacío no es "el mismo día"
+  if (aviso === MISMO_DIA.clave) return 0
   return OPCIONES_AVISO.find((o) => o.clave === aviso)!.dias
 }
 

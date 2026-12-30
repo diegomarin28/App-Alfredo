@@ -1,11 +1,16 @@
 import { getRepo } from '@/data/getRepo'
-import { hoy, recordatoriosActivos } from '@/domain/fechas'
+import { ahora, hoy, recordatoriosActivos } from '@/domain/fechas'
 import { chipAviso, ordenarAnuales } from '@/domain/recordatorios'
 import { MESES } from '@/domain/validarFecha'
 import { rotuloDiasSemana, rotuloRepeticion } from '@/domain/repeticion'
 import { EmptyState, Lista, Seccion, Titulo, Volver, clasesFila } from '@/components/ui'
 import { Icono } from '@/components/iconos'
 import ListaActivos from './Activo'
+import BotonBorrar from '@/components/Borrar'
+import { horaCorta } from '@/domain/avisoHora'
+import { AVISOS_HORA, diaSiguienteDe } from '@/domain/formRecordatorio'
+import type { Recordatorio } from '@/domain/tipos'
+import { borrarRecordatorio } from './actions'
 import FormRecordatorio from './FormRecordatorio'
 
 export const dynamic = 'force-dynamic'
@@ -24,15 +29,31 @@ function diaLargo(dia: string | null): string {
   return `${d} de ${MESES[m - 1].toLowerCase()}`
 }
 
+/** Cuándo es y cuándo avisa: "mañana · 9:00 · una vez", "25 dic · aviso 2 meses antes". */
+function detalleFila(r: Recordatorio, hoyStr: string): string {
+  const rep = r.repeticion ?? 'anual'
+  const semanal = rep === 'semanal'
+  const dias = semanal && r.diasSemana?.length ? `cada semana: ${rotuloDiasSemana(r.diasSemana)}` : ''
+  const fecha = rep === 'nunca' && r.dia && r.anio ? `${r.anio}-${r.dia}` : ''
+  const cuando = dias || (r.hora && fecha === hoyStr ? 'hoy' : r.hora && fecha === diaSiguienteDe(hoyStr) ? 'mañana' : `${diaCorto(r.dia)}${fecha ? ` ${r.anio}` : ''}`)
+  const cada = !dias && rep !== 'anual' ? rotuloRepeticion(rep) : ''
+  if (!r.hora) return [cuando, cada, semanal ? 'aviso ese día' : `aviso ${chipAviso(r.avisarDiasAntes)}`].filter(Boolean).join(' · ')
+  const antes = r.avisoMinutos ? `aviso ${AVISOS_HORA.find(([m]) => m === r.avisoMinutos)?.[1] ?? 'antes'}` : ''
+  return [rep === 'diaria' ? '' : cuando, horaCorta(r.hora), cada, antes].filter(Boolean).join(' · ')
+}
+
 export default async function Recordatorios() {
   const hoyStr = hoy()
-  const todos = ordenarAnuales(await getRepo().recordatorios.list(), hoyStr)
+  const ahoraIso = ahora().toISOString()
+  const repo = getRepo()
+  const [lista, conHoras] = await Promise.all([repo.recordatorios.list(), repo.soportaHoras()])
+  const todos = ordenarAnuales(lista, hoyStr)
   const activos = recordatoriosActivos(todos, hoyStr).sort((a, b) => a.dias - b.dias)
 
   return (
     <main className="space-y-5">
       <Volver />
-      <Titulo accion={<FormRecordatorio etiqueta="Agregar recordatorio" hoy={hoyStr} />}>Recordatorios</Titulo>
+      <Titulo accion={<FormRecordatorio etiqueta="Agregar recordatorio" ahoraIso={ahoraIso} conHoras={conHoras} />}>Recordatorios</Titulo>
 
       <Seccion id="ahora" titulo="Para gestionar ahora">
         {activos.length === 0 && <EmptyState>Nada para gestionar por ahora. Quedate tranquilo.</EmptyState>}
@@ -45,23 +66,18 @@ export default async function Recordatorios() {
             <li key={r.id} data-fila className={clasesFila}>
               {/* ronda 6: tocar la fila abre la edición */}
               <FormRecordatorio
-                inicial={{ id: r.id, titulo: r.titulo, dia: r.dia, avisarDiasAntes: r.avisarDiasAntes, repeticion: r.repeticion, anio: r.anio, posponerDias: r.posponerDias, diasSemana: r.diasSemana }}
-                etiqueta={`Editar ${r.titulo}`} hoy={hoyStr} className="flex items-center gap-3"
+                inicial={{ id: r.id, titulo: r.titulo, dia: r.dia, avisarDiasAntes: r.avisarDiasAntes, repeticion: r.repeticion, anio: r.anio, posponerDias: r.posponerDias, diasSemana: r.diasSemana, hora: r.hora, avisoMinutos: r.avisoMinutos }}
+                etiqueta={`Editar ${r.titulo}`} ahoraIso={ahoraIso} conHoras={conHoras} className="flex items-center gap-3"
               >
                 <span className="min-w-0 flex-1">
                   <span className="block text-base font-semibold text-texto">{r.titulo}</span>
                   <span className="block text-base text-texto-2">
-                    {(r.repeticion === 'semanal' && r.diasSemana?.length
-                      ? [`cada semana: ${rotuloDiasSemana(r.diasSemana)}`, 'aviso ese día']
-                      : [
-                        (r.repeticion ?? 'anual') === 'nunca' && r.dia && r.anio ? `${diaCorto(r.dia)} ${r.anio}` : diaCorto(r.dia),
-                        (r.repeticion ?? 'anual') !== 'anual' ? rotuloRepeticion(r.repeticion ?? 'anual') : '',
-                        r.repeticion === 'semanal' ? 'aviso ese día' : `aviso ${chipAviso(r.avisarDiasAntes)}`,
-                      ]).filter(Boolean).join(' · ')}
+                    {detalleFila(r, hoyStr)}
                   </span>
                 </span>
                 <Icono nombre="lapiz" tamano={18} className="text-texto-2" />
               </FormRecordatorio>
+              <BotonBorrar nombre={r.titulo} accion={borrarRecordatorio.bind(null, r.id)} />
             </li>
           ))}
         </Lista>
