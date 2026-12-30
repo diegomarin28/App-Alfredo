@@ -179,13 +179,13 @@ Include commented queries to inspect runs and to unschedule both jobs.
 
 ### Task 8: Contame
 
-**Files:** Modify `src/ai/contamePrompt.ts`, `src/ai/acciones.ts`, `src/ai/contame.ts`, `src/app/(app)/contame/Revision.tsx`, `scripts/probar-haiku.ts`. Test: `tests/unit/contame.test.ts`, `tests/e2e/ai.spec.ts`.
+**Files:** Modify `src/ai/contamePrompt.ts`, `src/ai/acciones.ts`, `src/ai/contame.ts`, `src/app/(app)/contame/Revision.tsx`, `scripts/probar-haiku.ts`. Test: `tests/unit/contame.test.ts`, `tests/e2e/contame.spec.ts`.
 
 **Interfaces — Produces:** `Accion` recordatorio gains `repeticion?`, `anio?`, `hora?`, `avisoMinutos?`; `ContextoContame` gains `hora: string`; section `recordatorioUna` ("Recordatorios · una vez") beside `recordatorio` ("Recordatorios · todos los años").
 
 - [ ] **Step 1: Failing tests:** tool input `{ tipo: 'recordatorioUna', titulo: 'Llamar al médico', fecha: '2026-12-31', hora: '09:00' }` is reviewed as "Recordatorios: Llamar al médico (jueves 31/12, 9:00)" and saved with `avisarEn`; missing hour becomes 09:00; past time is not saved and shows "Esa hora ya pasó."; moving a task to "una vez" defaults to today; undo removes it; unsupported database saves it as a one-time Calendario entry, preserving the hour; the prompt contains the current time.
 - [ ] **Step 2:** Add the `recordatorioUna` tool variant and replace rule 13's routing: "recordame / avisame / haceme acordar", or a task with an hour, is `recordatorioUna`; a meeting, trip or appointment without those words is `evento`; a task with only a day is `pendiente`.
-- [ ] **Step 3:** Unit and AI e2e pass. Leave the real-model check for Diego: `pnpm probar-haiku "Recordame mañana a las 9 llamar al médico"`. **Step 4:** Commit `feat: Contame creates reminders with a time`.
+- [ ] **Step 3:** Unit and Contame e2e pass. Leave the real-model check for Diego: `pnpm probar-haiku "Recordame mañana a las 9 llamar al médico"`. **Step 4:** Commit `feat: Contame creates reminders with a time`.
 
 ### Task 9: Whole-app check
 
