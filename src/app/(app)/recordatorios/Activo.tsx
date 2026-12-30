@@ -1,14 +1,20 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Boton, Sheet, clasesFechaHora } from '@/components/ui'
 import { Icono } from '@/components/iconos'
-import { OPCIONES_POSPONER } from '@/domain/posponer'
+import type { CuantoHora } from '@/domain/avisoHora'
+import { OPCIONES_POSPONER, posponerMarcado } from '@/domain/posponer'
+import type { Antes } from '@/domain/recordatorios'
 import { cantidad } from '@/domain/cantidades'
 
-export interface ItemActivo { id: string; titulo: string; fecha: string; dias: number; posponerDias: number }
+export interface ItemActivo {
+  id: string; titulo: string; fecha: string; dias: number; posponerDias: number
+  /** con hora: cuándo es ("Hoy a las 9:00") y, si lo pospuso, cuándo vuelve a avisar */
+  hora?: { cuando: string; vuelve?: string }
+}
 
-type Posponer = { dias: number } | { hasta: string }
+type Posponer = { dias: number } | { hasta: string } | { cuanto: CuantoHora }
 
 /** "2026-12-20" -> "20 de diciembre" */
 function diaLargo(iso: string): string {
@@ -23,7 +29,7 @@ function diaLargo(iso: string): string {
 function HojaPosponer({ item, onCerrar, onElegir }: { item: ItemActivo | null; onCerrar: () => void; onElegir: (p: Posponer) => void }) {
   const [eleccion, setEleccion] = useState<string>('')
   const [fecha, setFecha] = useState('')
-  const actual = eleccion || String(item?.posponerDias ?? 15)
+  const actual = eleccion || String(posponerMarcado(item?.posponerDias ?? 15, item?.dias ?? 0))
   return (
     <Sheet abierto={item !== null} onCerrar={() => { setEleccion(''); onCerrar() }} titulo={`Posponer ${item?.titulo ?? ''}`}>
       <form
@@ -51,32 +57,78 @@ function HojaPosponer({ item, onCerrar, onElegir }: { item: ItemActivo | null; o
   )
 }
 
+const CUANTO_HORA: readonly (readonly [CuantoHora, string])[] = [['10min', '10 minutos'], ['1hora', '1 hora'], ['manana', 'Mañana a la misma hora']]
+
+/** Con hora: se abre sola al tocar la notificación. Un toque alcanza. */
+function HojaHora({ item, onCerrar, onListo, onElegir }: {
+  item: ItemActivo | null; onCerrar: () => void; onListo: () => void; onElegir: (c: CuantoHora) => void
+}) {
+  return (
+    <Sheet abierto={item !== null} onCerrar={onCerrar} titulo={item?.titulo ?? ''}>
+      <div className="space-y-5">
+        <p className="text-base text-texto-2">{item?.hora?.cuando}</p>
+        <Boton className="w-full" onClick={onListo}><Icono nombre="tilde" tamano={18} trazo={2.2} />Listo</Boton>
+        <div role="group" aria-label="Recordámelo de nuevo en" className="space-y-2.5">
+          <p aria-hidden="true" className="text-base font-semibold text-texto">Recordámelo de nuevo en</p>
+          {CUANTO_HORA.map(([v, t]) => <Boton key={v} variante="blanco" className="w-full border border-borde" onClick={() => onElegir(v)}>{t}</Boton>)}
+        </div>
+      </div>
+    </Sheet>
+  )
+}
+
 /** Tarjetas activas. El aviso de confirmación vive acá (no en la tarjeta) para sobrevivir al refresh del servidor. */
-export default function ListaActivos({ items }: { items: ItemActivo[] }) {
+/** abrir: id del recordatorio con hora de la notificación que tocó. */
+export default function ListaActivos({ items, abrir }: { items: ItemActivo[]; abrir?: string }) {
   const router = useRouter()
-  const [avisos, setAvisos] = useState<Array<{ id: string; msg: string }>>([])
+  const [avisos, setAvisos] = useState<Array<{ id: string; msg: string; antes?: Antes }>>([])
   const [error, setError] = useState('')
   const [enviando, setEnviando] = useState(false)
-  const [posponiendo, setPosponiendo] = useState<ItemActivo | null>(null)
+  const [posponiendo, setPosponiendo] = useState<ItemActivo | null>(() => items.find((i) => i.id === abrir && i.hora) ?? null)
+
+  // que al recargar no se vuelva a abrir
+  useEffect(() => {
+    if (abrir) window.history.replaceState(null, '', '/recordatorios')
+  }, [abrir])
+
+  async function pedir(id: string, cuerpo: object): Promise<{ antes: Antes; avisarEn?: string } | null> {
+    const res = await fetch(`/api/recordatorios/${encodeURIComponent(id)}`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(cuerpo),
+    })
+    const j = (await res.json().catch(() => null)) as { error?: string; antes: Antes; avisarEn?: string } | null
+    if (res.ok && j) return j
+    setError(j?.error ?? 'No se pudo guardar. Probá de nuevo.')
+    return null
+  }
+
+  async function deshacer(id: string, antes: Antes) {
+    setEnviando(true)
+    setError('')
+    try {
+      if (!(await pedir(id, { accion: 'restaurar', antes }))) return
+      setAvisos((v) => v.filter((a) => a.id !== id))
+      router.refresh()
+    } catch {
+      setError('No se pudo deshacer. Probá de nuevo.')
+    } finally {
+      setEnviando(false)
+    }
+  }
 
   async function accion(id: string, a: 'posponer' | 'resolver', cuanto?: Posponer) {
     setEnviando(true)
     setError('')
     try {
-      const res = await fetch(`/api/recordatorios/${encodeURIComponent(id)}`, {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ accion: a, ...cuanto }),
-      })
-      if (!res.ok) {
-        const j = (await res.json().catch(() => null)) as { error?: string } | null
-        setError(j?.error ?? 'No se pudo guardar. Probá de nuevo.')
-        return
-      }
+      const r = await pedir(id, { accion: a, ...cuanto })
+      if (!r) return
       const msg = a === 'resolver'
         ? '¡Listo!'
-        : cuanto && 'hasta' in cuanto
-          ? `Te lo recuerdo de nuevo el ${diaLargo(cuanto.hasta)}.`
-          : `Te lo recuerdo de nuevo en ${cantidad(cuanto?.dias ?? 0, 'día')}.`
-      setAvisos((v) => [...v, { id, msg }])
+        : cuanto && 'cuanto' in cuanto
+          ? `Te lo recuerdo de nuevo ${cuanto.cuanto === 'manana' ? 'mañana a la misma hora' : cuanto.cuanto === '1hora' ? 'en 1 hora' : 'en 10 minutos'}.`
+          : cuanto && 'hasta' in cuanto
+            ? `Te lo recuerdo de nuevo el ${diaLargo(cuanto.hasta)}.`
+            : `Te lo recuerdo de nuevo en ${cantidad(cuanto?.dias ?? 0, 'día')}.`
+      setAvisos((v) => [...v, { id, msg, antes: r.antes }])
       router.refresh()
     } catch {
       setError('No se pudo guardar. Probá de nuevo.')
@@ -89,7 +141,14 @@ export default function ListaActivos({ items }: { items: ItemActivo[] }) {
   return (
     <div className="space-y-3">
       {error && <p role="alert" className="rounded-xl bg-urg-bg p-3 text-base text-urg-tx">{error}</p>}
-      {avisos.map((a) => <p key={a.id} role="status" className="rounded-2xl bg-tinte p-4 text-base font-semibold text-azul motion-safe:animate-entrar">{a.msg}</p>)}
+      {avisos.map((a) => (
+        <div key={a.id} className="flex items-center justify-between gap-3 rounded-2xl bg-tinte py-2 pr-2 pl-4 text-base font-semibold text-azul motion-safe:animate-entrar">
+          <p role="status">{a.msg}</p>
+          {a.antes && (
+            <button type="button" disabled={enviando} onClick={() => deshacer(a.id, a.antes!)} className="min-h-11 shrink-0 rounded-xl px-3 font-semibold text-azul underline underline-offset-4">Deshacer</button>
+          )}
+        </div>
+      ))}
       {items.filter((r) => !hechos.has(r.id)).map((r) => (
         <div key={r.id} role="article" aria-label={r.titulo} className="space-y-3 rounded-[20px] bg-tinte p-3.5">
           <div className="flex items-center gap-3">
@@ -99,20 +158,29 @@ export default function ListaActivos({ items }: { items: ItemActivo[] }) {
             <div className="min-w-0">
               <h3 className="text-base font-semibold text-texto">{r.titulo}</h3>
               <p className={`text-base ${r.dias <= 7 ? 'text-urg-tx' : 'text-texto-2'}`}>
-                {r.fecha} · {r.dias === 0 ? 'es hoy' : r.dias === 1 ? 'falta 1 día' : `faltan ${cantidad(r.dias, 'día')}`}
+                {r.hora
+                  ? [r.hora.cuando, r.hora.vuelve && `vuelvo a avisarte ${r.hora.vuelve}`].filter(Boolean).join(' · ')
+                  : r.dias < 0 ? `Era el ${r.fecha}`
+                    : `${r.fecha} · ${r.dias === 0 ? 'es hoy' : r.dias === 1 ? 'falta 1 día' : `faltan ${cantidad(r.dias, 'día')}`}`}
               </p>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2.5">
             <Boton variante="blanco" className="whitespace-nowrap" disabled={enviando} onClick={() => setPosponiendo(r)}>Posponer</Boton>
-            <Boton className="whitespace-nowrap" disabled={enviando} onClick={() => accion(r.id, 'resolver')}><Icono nombre="tilde" tamano={18} trazo={2.2} />Resuelto</Boton>
+            <Boton className="whitespace-nowrap" disabled={enviando} onClick={() => accion(r.id, 'resolver')}><Icono nombre="tilde" tamano={18} trazo={2.2} />{r.hora ? 'Listo' : 'Resuelto'}</Boton>
           </div>
         </div>
       ))}
       <HojaPosponer
-        item={posponiendo}
+        item={posponiendo?.hora ? null : posponiendo}
         onCerrar={() => setPosponiendo(null)}
         onElegir={(p) => { const id = posponiendo!.id; setPosponiendo(null); void accion(id, 'posponer', p) }}
+      />
+      <HojaHora
+        item={posponiendo?.hora ? posponiendo : null}
+        onCerrar={() => setPosponiendo(null)}
+        onListo={() => { const id = posponiendo!.id; setPosponiendo(null); void accion(id, 'resolver') }}
+        onElegir={(cuanto) => { const id = posponiendo!.id; setPosponiendo(null); void accion(id, 'posponer', { cuanto }) }}
       />
     </div>
   )

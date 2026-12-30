@@ -1,5 +1,5 @@
 import type { Fecha, Recordatorio, Vencimiento } from './tipos'
-import { diasDeAviso, posponerPor, proximaDeRecordatorio, resolverRecordatorio } from './repeticion'
+import { diasDeAviso, posponerPor, proximaDeRecordatorio, resolverRecordatorio, vencidaPospuesta } from './repeticion'
 
 declare global {
   // eslint-disable-next-line no-var
@@ -90,6 +90,18 @@ export function proximosCumples(fechas: Fecha[], hoyStr: string) {
 export function recordatoriosActivos(rs: Recordatorio[], hoyStr: string) {
   const activos: Array<Recordatorio & { proxima: string; dias: number }> = []
   for (const r of rs) {
+    if (r.hora) {
+      // con hora: a la vista desde el día que es, o desde que avisó, hasta "Listo"
+      const vez = r.avisadoDe ?? r.ocurrencia
+      const dia = vez && hoyMontevideo(new Date(vez))
+      if (dia && (r.avisadoDe || dia <= hoyStr)) activos.push({ ...r, proxima: dia, dias: diasHasta(dia, hoyStr) })
+      continue
+    }
+    const vencida = vencidaPospuesta(r, hoyStr)
+    if (vencida) {
+      activos.push({ ...r, proxima: vencida, dias: diasHasta(vencida, hoyStr) })
+      continue
+    }
     const proxima = proximaDeRecordatorio(r, hoyStr)
     if (proxima === null) continue
     const dias = diasHasta(proxima, hoyStr)

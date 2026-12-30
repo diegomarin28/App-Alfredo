@@ -1,5 +1,6 @@
 import { cantidad, enDias } from '@/domain/cantidades'
 import { proximosCumples, recordatoriosActivos, vencimientosProximos } from '@/domain/fechas'
+import { fechaLarga } from '@/domain/recordatorios'
 import type { Fecha, Recordatorio, Vencimiento } from '@/domain/tipos'
 import { proximaDeFecha } from '@/domain/repeticion'
 
@@ -35,7 +36,7 @@ export function avisosDelDia(datos: DatosAvisos, hoy: string): Aviso[] {
   }
   // los que tienen hora avisan aparte, a su hora (porHora.ts)
   for (const r of recordatoriosActivos(datos.recordatorios.filter((x) => !x.hora), hoy)) {
-    const cuerpo = r.dias === 0 ? 'Es hoy' : r.dias === 1 ? 'Falta 1 día' : `Faltan ${cantidad(r.dias, 'día')}`
+    const cuerpo = r.dias < 0 ? `Era el ${fechaLarga(r.proxima.slice(5))}` : r.dias === 0 ? 'Es hoy' : r.dias === 1 ? 'Falta 1 día' : `Faltan ${cantidad(r.dias, 'día')}`
     avisos.push({ titulo: r.titulo, cuerpo, url: '/recordatorios' })
   }
   for (const v of vencimientosProximos(datos.vencimientos, hoy)) {

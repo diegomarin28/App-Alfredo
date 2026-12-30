@@ -136,6 +136,21 @@ export function proximaDeRecordatorio(r: Pick<Recordatorio, 'dia' | 'repeticion'
   return proximaRepeticion(inicio(r.dia, r.anio, rep, hoyStr), rep, hoyStr, r.diasSemana)
 }
 
+/**
+ * Pospuesto más allá de su fecha (de una vez o anual): esa fecha, que ya pasó y sigue sin resolver, si ya toca volver a
+ * mostrarlo. null en cualquier otro caso; en particular, algo viejo que nunca se pospuso no reaparece.
+ */
+export function vencidaPospuesta(r: Recordatorio, hoyStr: string): string | null {
+  const rep = r.repeticion ?? 'anual'
+  if (r.hora || r.dia === null || !r.pospuestoHasta || r.pospuestoHasta > hoyStr || (rep !== 'anual' && rep !== 'nunca')) return null
+  const anio = Number(hoyStr.slice(0, 4))
+  const [m, d] = r.dia.split('-').map(Number)
+  const candidatas = rep === 'nunca' ? [base(r.dia, r.anio, hoyStr)] : [enElMes(anio, m, d), enElMes(anio - 1, m, d)]
+  const pasada = candidatas.find((f) => f < hoyStr)
+  if (!pasada || r.pospuestoHasta <= pasada || r.resueltoAnio === Number(pasada.slice(0, 4))) return null
+  return pasada
+}
+
 /** Días de aviso de un recordatorio: los semanales avisan el mismo día. */
 export function diasDeAviso(r: Pick<Recordatorio, 'avisarDiasAntes' | 'repeticion'>): number {
   return r.repeticion === 'semanal' ? 0 : r.avisarDiasAntes
@@ -158,7 +173,7 @@ export function posponerPor(r: Recordatorio, hoyStr: string, dias: number): Reco
  */
 export function resolverRecordatorio(r: Recordatorio, hoyStr: string): Recordatorio {
   const { pospuestoHasta: _p, ...resto } = r
-  const ocurrencia = proximaDeRecordatorio(r, hoyStr) ?? hoyStr
+  const ocurrencia = vencidaPospuesta(r, hoyStr) ?? proximaDeRecordatorio(r, hoyStr) ?? hoyStr
   const rep = r.repeticion ?? 'anual'
   if (rep === 'anual' || rep === 'nunca') return { ...resto, resueltoAnio: Number(ocurrencia.slice(0, 4)) }
   return { ...resto, pospuestoHasta: sumarDias(ocurrencia, 1) }

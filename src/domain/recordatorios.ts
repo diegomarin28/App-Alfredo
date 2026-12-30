@@ -19,8 +19,8 @@ export function fechaLarga(dia: string | null): string {
   return `${d} de ${MESES[m - 1].toLowerCase()}`
 }
 
-export function validarAccion(x: unknown): 'posponer' | 'resolver' | null {
-  return x === 'posponer' || x === 'resolver' ? x : null
+export function validarAccion(x: unknown): 'posponer' | 'resolver' | 'restaurar' | null {
+  return x === 'posponer' || x === 'resolver' || x === 'restaurar' ? x : null
 }
 
 export const MAX_TITULO = 80
@@ -168,4 +168,27 @@ export function cambioResolver(resuelto: Recordatorio) {
 export function ordenarAnuales<R extends Pick<Recordatorio, 'titulo' | 'dia' | 'repeticion' | 'anio'>>(rs: R[], hoyStr: string): R[] {
   const clave = (r: R) => proximaDeRecordatorio(r, hoyStr) ?? (r.dia === null ? '9999-99-99' : '9999-99-98')
   return [...rs].sort((a, b) => clave(a).localeCompare(clave(b)) || a.titulo.localeCompare(b.titulo, 'es'))
+}
+
+/** Lo que cambian "Listo" y "Posponer": lo que hay que reponer para deshacerlos. */
+export interface Antes {
+  resueltoAnio: number | null; pospuestoHasta: string | null; avisarEn: string | null; ocurrencia: string | null; avisadoDe: string | null
+}
+
+export function antesDe(r: Recordatorio): Antes {
+  return {
+    resueltoAnio: r.resueltoAnio ?? null, pospuestoHasta: r.pospuestoHasta ?? null,
+    avisarEn: r.avisarEn ?? null, ocurrencia: r.ocurrencia ?? null, avisadoDe: r.avisadoDe ?? null,
+  }
+}
+
+/** Valida lo que vuelve del teléfono para deshacer; solo deja pasar esos campos. */
+export function validarAntes(x: unknown): Antes | null {
+  if (typeof x !== 'object' || x === null) return null
+  const o = x as Record<string, unknown>
+  const dia = (v: unknown) => v === null || (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)))
+  const inst = (v: unknown) => v === null || (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v) && !Number.isNaN(Date.parse(v)))
+  if (!(o.resueltoAnio === null || Number.isInteger(o.resueltoAnio)) || !dia(o.pospuestoHasta)) return null
+  if (!inst(o.avisarEn) || !inst(o.ocurrencia) || !inst(o.avisadoDe)) return null
+  return { resueltoAnio: o.resueltoAnio, pospuestoHasta: o.pospuestoHasta, avisarEn: o.avisarEn, ocurrencia: o.ocurrencia, avisadoDe: o.avisadoDe } as Antes
 }

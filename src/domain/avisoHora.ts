@@ -12,6 +12,7 @@ const INTENTOS = 4
 export interface Agenda { avisarEn: string; ocurrencia: string }
 export type CambioAgenda = { avisarEn?: string | null; ocurrencia?: string | null; avisadoDe?: string | null; resueltoAnio?: number }
 export type CuantoHora = '10min' | '1hora' | 'manana'
+export const esCuantoHora = (x: unknown): x is CuantoHora => x === '10min' || x === '1hora' || x === 'manana'
 
 /** hora: HH:MM o HH:MM:SS (como la devuelve la base) */
 export function instante(fecha: string, hora: string): Date {

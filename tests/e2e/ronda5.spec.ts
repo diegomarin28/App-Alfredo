@@ -233,7 +233,7 @@ test.describe('Hojas', () => {
 })
 
 test('Posponer: de menor a mayor, con la por defecto marcada en su lugar', async ({ page }) => {
-  await resetear(page, { hoy: HOY, datos: { recordatorios: [{ titulo: 'Renovar el seguro', dia: '11-30', avisarDiasAntes: 30, posponerDias: 7 }] } })
+  await resetear(page, { hoy: HOY, datos: { recordatorios: [{ titulo: 'Renovar el seguro', dia: '12-15', avisarDiasAntes: 30, posponerDias: 7 }] } })
   await entrarComo(page, 'owner')
   await page.goto('/recordatorios')
   const posponer = page.getByRole('article', { name: 'Renovar el seguro' }).getByRole('button', { name: 'Posponer' })

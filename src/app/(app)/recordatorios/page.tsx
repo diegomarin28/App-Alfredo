@@ -7,7 +7,7 @@ import { EmptyState, Lista, Seccion, Titulo, Volver, clasesFila } from '@/compon
 import { Icono } from '@/components/iconos'
 import ListaActivos from './Activo'
 import BotonBorrar from '@/components/Borrar'
-import { horaCorta } from '@/domain/avisoHora'
+import { horaCorta, textoCuando } from '@/domain/avisoHora'
 import { AVISOS_HORA, diaSiguienteDe } from '@/domain/formRecordatorio'
 import type { Recordatorio } from '@/domain/tipos'
 import { borrarRecordatorio } from './actions'
@@ -42,7 +42,17 @@ function detalleFila(r: Recordatorio, hoyStr: string): string {
   return [rep === 'diaria' ? '' : cuando, horaCorta(r.hora), cada, antes].filter(Boolean).join(' · ')
 }
 
-export default async function Recordatorios() {
+/** Con hora: cuándo es, y a qué hora vuelve si lo pospuso. */
+function horaActiva(r: Recordatorio, ahoraD: Date): { cuando: string; vuelve?: string } | undefined {
+  const vez = r.avisadoDe ?? r.ocurrencia
+  if (!r.hora || !vez) return undefined
+  // más tarde que la vez a la que corresponde: lo pospuso
+  const pospuesto = !r.avisadoDe && r.avisarEn && Date.parse(r.avisarEn) > Date.parse(vez)
+  return { cuando: textoCuando(vez, ahoraD), ...(pospuesto ? { vuelve: textoCuando(r.avisarEn!, ahoraD).replace(/^./, (l) => l.toLowerCase()) } : {}) }
+}
+
+export default async function Recordatorios({ searchParams }: { searchParams: Promise<{ id?: string | string[] }> }) {
+  const { id: abrir } = await searchParams
   const hoyStr = hoy()
   const ahoraIso = ahora().toISOString()
   const repo = getRepo()
@@ -57,7 +67,7 @@ export default async function Recordatorios() {
 
       <Seccion id="ahora" titulo="Para gestionar ahora">
         {activos.length === 0 && <EmptyState>Nada para gestionar por ahora. Quedate tranquilo.</EmptyState>}
-        <ListaActivos items={activos.map((r) => ({ id: r.id, titulo: r.titulo, fecha: diaLargo(r.proxima.slice(5)), dias: r.dias, posponerDias: r.posponerDias ?? 15 }))} />
+        <ListaActivos items={activos.map((r) => ({ id: r.id, titulo: r.titulo, fecha: diaLargo(r.proxima.slice(5)), dias: r.dias, posponerDias: r.posponerDias ?? 15, hora: horaActiva(r, new Date(ahoraIso)) }))} abrir={typeof abrir === 'string' ? abrir : undefined} />
       </Seccion>
 
       <Seccion id="anual" titulo="Todos los recordatorios">

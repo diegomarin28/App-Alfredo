@@ -300,3 +300,58 @@ test('editar fecha de uno resuelto lo reactiva; editar sin fecha no inventa 1 de
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(lista.getByRole('listitem').filter({ hasText: 'Pasajes de los chicos' })).toContainText('fecha a cargar')
 })
+
+const CON_HORA = {
+  id: 'h1', titulo: 'Llamar al médico', dia: '12-30', anio: 2026, repeticion: 'nunca', avisarDiasAntes: 0, hora: '10:00', avisoMinutos: 0,
+  avisadoDe: '2026-12-30T13:00:00.000Z', // avisó a las 10:00
+}
+const activo = (page: Page, titulo: string) => page.getByRole('region', { name: 'Para gestionar ahora' }).getByRole('article', { name: titulo })
+
+test('tocar la notificación abre ese recordatorio; Listo y Deshacer', async ({ page }) => {
+  await resetear(page, { ahora: AHORA, sinSeed: true, datos: { recordatorios: [CON_HORA] } })
+  await entrarComo(page, 'owner')
+  await page.goto('/recordatorios?id=h1')
+  const hoja = page.getByRole('dialog', { name: 'Llamar al médico' })
+  await expect(hoja).toContainText('Hoy a las 10:00')
+  await expect(hoja.getByRole('button', { name: /Listo|minutos|hora/ })).toHaveText(['Listo', '10 minutos', '1 hora', 'Mañana a la misma hora'])
+  await expect(page).toHaveURL(/\/recordatorios$/)
+  await hoja.getByRole('button', { name: 'Listo' }).click()
+  await expect(page.getByText('¡Listo!')).toBeVisible()
+  await expect(activo(page, 'Llamar al médico')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Deshacer' }).click()
+  await expect(activo(page, 'Llamar al médico')).toBeVisible()
+  await page.reload()
+  await expect(activo(page, 'Llamar al médico')).toContainText('Hoy a las 10:00')
+  await page.goto('/recordatorios?id=no-esta')
+  await expect(page.getByRole('heading', { name: 'Recordatorios', exact: true })).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('posponer uno con hora: 10 minutos, 1 hora o mañana', async ({ page }) => {
+  await resetear(page, { ahora: AHORA, sinSeed: true, datos: { recordatorios: [CON_HORA] } })
+  await entrarComo(page, 'owner')
+  for (const [cuanto, iso] of [['10min', '2026-12-30T13:30:00.000Z'], ['1hora', '2026-12-30T14:20:00.000Z'], ['manana', '2026-12-31T13:00:00.000Z']]) {
+    const r = await (await page.request.post('/api/recordatorios/h1', { data: { accion: 'posponer', cuanto } })).json()
+    expect(r).toMatchObject({ avisarEn: iso, ocurrencia: CON_HORA.avisadoDe })
+  }
+  for (const data of [{ accion: 'posponer', dias: 3 }, { accion: 'restaurar', antes: { avisarEn: 'ayer' } }]) {
+    expect((await page.request.post('/api/recordatorios/h1', { data })).status()).toBe(400)
+  }
+  await page.request.post('/api/recordatorios/h1', { data: { accion: 'posponer', cuanto: '10min' } })
+  await page.goto('/recordatorios')
+  await expect(activo(page, 'Llamar al médico')).toContainText('Hoy a las 10:00 · vuelvo a avisarte hoy a las 10:30')
+})
+
+test('sin hora: para mañana viene marcado 1 día, y Resuelto también se deshace', async ({ page }) => {
+  await resetear(page, { ahora: AHORA, sinSeed: true, datos: { recordatorios: [{ titulo: 'Brindis', dia: '12-31', avisarDiasAntes: 7 }] } })
+  await entrarComo(page, 'owner')
+  await page.goto('/recordatorios')
+  const posponer = activo(page, 'Brindis').getByRole('button', { name: 'Posponer' })
+  await hidratado(posponer)
+  await posponer.click()
+  await expect(page.getByRole('radio', { name: '1 día' })).toBeChecked()
+  await page.keyboard.press('Escape')
+  await activo(page, 'Brindis').getByRole('button', { name: 'Resuelto' }).click()
+  await page.getByRole('button', { name: 'Deshacer' }).click()
+  await expect(activo(page, 'Brindis')).toContainText('falta 1 día')
+})
