@@ -45,6 +45,8 @@ export interface Repo {
   soportaHoras(): Promise<boolean>
   /** Recordatorios con hora cuyo aviso es de `ahoraIso` o antes, del más viejo al más nuevo. */
   recordatoriosPorAvisar(ahoraIso: string): Promise<Recordatorio[]>
+  /** Si algún aviso con hora tenía que salir en `desdeIso` o antes y no salió (no anda el reloj, o falla el envío). */
+  hayAvisoAtrasado(desdeIso: string): Promise<boolean>
   /** Cambia el recordatorio solo si su `avisarEn` sigue siendo `esperado` (atómico). Devuelve si lo cambió. */
   cambiarSiAvisa(id: string, esperado: string, cambio: Cambio<Recordatorio>): Promise<boolean>
   getConfig(): Promise<Config>
@@ -56,7 +58,7 @@ export interface Repo {
   removeArchivo(path: string): Promise<void>
 }
 
-export type Entidad = Exclude<keyof Repo, 'soportaHoras' | 'recordatoriosPorAvisar' | 'cambiarSiAvisa' | 'getConfig' | 'setConfig' | 'uploadArchivo' | 'urlArchivo' | 'removeArchivo'>
+export type Entidad = Exclude<keyof Repo, 'soportaHoras' | 'recordatoriosPorAvisar' | 'hayAvisoAtrasado' | 'cambiarSiAvisa' | 'getConfig' | 'setConfig' | 'uploadArchivo' | 'urlArchivo' | 'removeArchivo'>
 
 export const ENTIDADES: Entidad[] = [
   'fechas', 'recordatorios', 'vencimientos', 'personasCasa', 'eventosCasa',

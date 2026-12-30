@@ -51,6 +51,8 @@ export interface Recordatorio {
   ocurrencia?: string
   /** con hora: vez ya avisada que todavía no se marcó "Listo" */
   avisadoDe?: string
+  /** desde cuándo no se logra mandar el aviso (falló el envío); vacío si no hay problema */
+  demoradoDesde?: string
   /** semanal: días marcados, 1 = lunes … 7 = domingo (falta = el día de la semana de la fecha) */
   diasSemana?: number[]
 }

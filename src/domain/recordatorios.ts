@@ -85,6 +85,7 @@ export function validarRecordatorio(e: EntradaRecordatorio, permitirSinFecha = f
   }
   let dia: string | null = null
   if (e.dia === null && e.mes === null) {
+    if (h.valor.hora) return { ok: false, error: 'Elegí el día.' }
     if (!permitirSinFecha) return { ok: false, error: 'Elegí el día y el mes.' }
   } else if (e.dia === null || e.mes === null) {
     return { ok: false, error: 'Elegí el día y el mes.' }
@@ -129,10 +130,10 @@ export function validarMomento(v: ValorRecordatorio, actual: Recordatorio | null
  * no cambió nada de cuándo avisar.
  */
 export function agendaAlGuardar(v: ValorRecordatorio, actual: Recordatorio | null, ahora: Date) {
-  if (!v.hora) return actual?.hora ? { hora: null, avisoMinutos: null, avisarEn: null, ocurrencia: null, avisadoDe: null } : {}
+  if (!v.hora) return actual?.hora ? { hora: null, avisoMinutos: null, avisarEn: null, ocurrencia: null, avisadoDe: null, demoradoDesde: null } : {}
   if (actual?.hora && !cambiaCuando(v, actual) && (v.avisoMinutos ?? 0) === (actual.avisoMinutos ?? 0)) return {}
   const a = agendaInicial({ id: '', ...v }, ahora)
-  return { avisarEn: a?.avisarEn ?? null, ocurrencia: a?.ocurrencia ?? null, ...(actual ? { avisadoDe: null } : {}) }
+  return { avisarEn: a?.avisarEn ?? null, ocurrencia: a?.ocurrencia ?? null, ...(actual ? { avisadoDe: null, demoradoDesde: null } : {}) }
 }
 
 /** Hasta cuándo posponer: N días desde hoy, o una fecha elegida (que sea después de hoy). */
@@ -180,6 +181,13 @@ export function antesDe(r: Recordatorio): Antes {
     resueltoAnio: r.resueltoAnio ?? null, pospuestoHasta: r.pospuestoHasta ?? null,
     avisarEn: r.avisarEn ?? null, ocurrencia: r.ocurrencia ?? null, avisadoDe: r.avisadoDe ?? null,
   }
+}
+
+/** Si el recordatorio sigue como lo dejó la acción que se quiere deshacer (la base escribe los instantes distinto). */
+export function mismoEstado(a: Antes, b: Antes): boolean {
+  const ms = (x: string | null) => (x === null ? null : Date.parse(x))
+  return a.resueltoAnio === b.resueltoAnio && a.pospuestoHasta === b.pospuestoHasta
+    && ms(a.avisarEn) === ms(b.avisarEn) && ms(a.ocurrencia) === ms(b.ocurrencia) && ms(a.avisadoDe) === ms(b.avisadoDe)
 }
 
 /** Valida lo que vuelve del teléfono para deshacer; solo deja pasar esos campos. */

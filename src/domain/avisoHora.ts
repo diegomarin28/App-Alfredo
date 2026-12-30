@@ -10,7 +10,7 @@ export const MINUTOS_DIA = 1440
 const INTENTOS = 4
 
 export interface Agenda { avisarEn: string; ocurrencia: string }
-export type CambioAgenda = { avisarEn?: string | null; ocurrencia?: string | null; avisadoDe?: string | null; resueltoAnio?: number }
+export type CambioAgenda = { avisarEn?: string | null; ocurrencia?: string | null; avisadoDe?: string | null; demoradoDesde?: string | null; resueltoAnio?: number }
 export type CuantoHora = '10min' | '1hora' | 'manana'
 export const esCuantoHora = (x: unknown): x is CuantoHora => x === '10min' || x === '1hora' || x === 'manana'
 
@@ -64,11 +64,15 @@ export function agendaInicial(r: Recordatorio, ahora: Date): Agenda | null {
   return yaPaso ? aAgenda({ aviso: ahora, ocurrencia: primera.ocurrencia }) : proximoAviso(r, ahora)
 }
 
+/** Si antes de lo que pidió ya le toca otro aviso (la vez siguiente, o el de la hora), queda ese: no se pierde. */
 export function posponerHora(r: Recordatorio, cuanto: CuantoHora, ahora: Date): CambioAgenda {
   const avisar = cuanto === '10min' ? masMinutos(ahora, 10)
     : cuanto === '1hora' ? masMinutos(ahora, 60)
       : instante(diaSiguiente(hoyMontevideo(ahora)), r.hora ?? '09:00')
-  return { avisarEn: avisar.toISOString(), ocurrencia: r.avisadoDe ?? r.ocurrencia ?? avisar.toISOString(), avisadoDe: null }
+  if (r.avisadoDe && r.avisarEn && Date.parse(r.avisarEn) > ahora.getTime() && Date.parse(r.avisarEn) <= avisar.getTime()) {
+    return { avisarEn: r.avisarEn, ocurrencia: r.ocurrencia ?? r.avisarEn, avisadoDe: null }
+  }
+  return { avisarEn: avisar.toISOString(), ocurrencia: r.avisadoDe ?? r.ocurrencia ?? avisar.toISOString(), avisadoDe: null, demoradoDesde: null }
 }
 
 const mismoInstante = (a?: string, b?: string) => !!a && !!b && Date.parse(a) === Date.parse(b)
@@ -78,12 +82,12 @@ export function listoHora(r: Recordatorio, ahora: Date): CambioAgenda {
   const vez = r.avisadoDe ?? r.ocurrencia
   if ((r.repeticion ?? 'anual') === 'nunca') {
     const anio = vez ? Number(hoyMontevideo(new Date(vez)).slice(0, 4)) : r.anio
-    return { avisadoDe: null, avisarEn: null, ocurrencia: null, ...(anio ? { resueltoAnio: anio } : {}) }
+    return { avisadoDe: null, avisarEn: null, ocurrencia: null, demoradoDesde: null, ...(anio ? { resueltoAnio: anio } : {}) }
   }
   // ya avisó y lo agendado es de otra vez: eso sigue igual
   if (r.avisadoDe && r.ocurrencia && !mismoInstante(r.avisadoDe, r.ocurrencia)) return { avisadoDe: null }
   const sigue = proximoAviso(r, ahora, vez)
-  return { avisadoDe: null, avisarEn: sigue?.avisarEn ?? null, ocurrencia: sigue?.ocurrencia ?? null }
+  return { avisadoDe: null, avisarEn: sigue?.avisarEn ?? null, ocurrencia: sigue?.ocurrencia ?? null, demoradoDesde: null }
 }
 
 const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']

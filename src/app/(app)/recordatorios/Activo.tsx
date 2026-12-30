@@ -59,6 +59,9 @@ function HojaPosponer({ item, onCerrar, onElegir }: { item: ItemActivo | null; o
 
 const CUANTO_HORA: readonly (readonly [CuantoHora, string])[] = [['10min', '10 minutos'], ['1hora', '1 hora'], ['manana', 'Mañana a la misma hora']]
 
+/** Lo que contesta la app: cómo estaba y cómo quedó, para Deshacer. */
+interface Respuesta { antes: Antes; despues: Antes; vuelve?: string; sinAvisoALaHora?: boolean }
+
 /** Con hora: se abre sola al tocar la notificación. Un toque alcanza. */
 function HojaHora({ item, onCerrar, onListo, onElegir }: {
   item: ItemActivo | null; onCerrar: () => void; onListo: () => void; onElegir: (c: CuantoHora) => void
@@ -81,7 +84,7 @@ function HojaHora({ item, onCerrar, onListo, onElegir }: {
 /** abrir: id del recordatorio con hora de la notificación que tocó. */
 export default function ListaActivos({ items, abrir }: { items: ItemActivo[]; abrir?: string }) {
   const router = useRouter()
-  const [avisos, setAvisos] = useState<Array<{ id: string; msg: string; antes?: Antes }>>([])
+  const [avisos, setAvisos] = useState<Array<{ id: string; msg: string; antes: Antes; despues: Antes }>>([])
   const [error, setError] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [posponiendo, setPosponiendo] = useState<ItemActivo | null>(() => items.find((i) => i.id === abrir && i.hora) ?? null)
@@ -91,21 +94,23 @@ export default function ListaActivos({ items, abrir }: { items: ItemActivo[]; ab
     if (abrir) window.history.replaceState(null, '', '/recordatorios')
   }, [abrir])
 
-  async function pedir(id: string, cuerpo: object): Promise<{ antes: Antes; avisarEn?: string } | null> {
+  async function pedir(id: string, cuerpo: object): Promise<Respuesta | null> {
     const res = await fetch(`/api/recordatorios/${encodeURIComponent(id)}`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(cuerpo),
     })
-    const j = (await res.json().catch(() => null)) as { error?: string; antes: Antes; avisarEn?: string } | null
+    const j = (await res.json().catch(() => null)) as (Respuesta & { error?: string }) | null
     if (res.ok && j) return j
+    // 409: cambió después; ya no hay qué deshacer
+    if (res.status === 409) { setAvisos((v) => v.filter((a) => a.id !== id)); router.refresh() }
     setError(j?.error ?? 'No se pudo guardar. Probá de nuevo.')
     return null
   }
 
-  async function deshacer(id: string, antes: Antes) {
+  async function deshacer(id: string, antes: Antes, despues: Antes) {
     setEnviando(true)
     setError('')
     try {
-      if (!(await pedir(id, { accion: 'restaurar', antes }))) return
+      if (!(await pedir(id, { accion: 'restaurar', antes, despues }))) return
       setAvisos((v) => v.filter((a) => a.id !== id))
       router.refresh()
     } catch {
@@ -122,13 +127,13 @@ export default function ListaActivos({ items, abrir }: { items: ItemActivo[]; ab
       const r = await pedir(id, { accion: a, ...cuanto })
       if (!r) return
       const msg = a === 'resolver'
-        ? '¡Listo!'
+        ? r.sinAvisoALaHora ? '¡Listo! Ya no te aviso a la hora.' : '¡Listo!'
         : cuanto && 'cuanto' in cuanto
-          ? `Te lo recuerdo de nuevo ${cuanto.cuanto === 'manana' ? 'mañana a la misma hora' : cuanto.cuanto === '1hora' ? 'en 1 hora' : 'en 10 minutos'}.`
+          ? `Te lo recuerdo de nuevo ${(r.vuelve ?? '').replace(/^./, (l) => l.toLowerCase())}.`
           : cuanto && 'hasta' in cuanto
             ? `Te lo recuerdo de nuevo el ${diaLargo(cuanto.hasta)}.`
             : `Te lo recuerdo de nuevo en ${cantidad(cuanto?.dias ?? 0, 'día')}.`
-      setAvisos((v) => [...v, { id, msg, antes: r.antes }])
+      setAvisos((v) => [...v, { id, msg, antes: r.antes, despues: r.despues }])
       router.refresh()
     } catch {
       setError('No se pudo guardar. Probá de nuevo.')
@@ -144,9 +149,7 @@ export default function ListaActivos({ items, abrir }: { items: ItemActivo[]; ab
       {avisos.map((a) => (
         <div key={a.id} className="flex items-center justify-between gap-3 rounded-2xl bg-tinte py-2 pr-2 pl-4 text-base font-semibold text-azul motion-safe:animate-entrar">
           <p role="status">{a.msg}</p>
-          {a.antes && (
-            <button type="button" disabled={enviando} onClick={() => deshacer(a.id, a.antes!)} className="min-h-11 shrink-0 rounded-xl px-3 font-semibold text-azul underline underline-offset-4">Deshacer</button>
-          )}
+          <button type="button" disabled={enviando} onClick={() => deshacer(a.id, a.antes, a.despues)} className="min-h-11 shrink-0 rounded-xl px-3 font-semibold text-azul underline underline-offset-4">Deshacer</button>
         </div>
       ))}
       {items.filter((r) => !hechos.has(r.id)).map((r) => (

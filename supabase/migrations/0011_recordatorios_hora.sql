@@ -8,4 +8,6 @@ alter table recordatorios add column if not exists aviso_minutos int check (avis
 alter table recordatorios add column if not exists avisar_en timestamptz;
 alter table recordatorios add column if not exists ocurrencia timestamptz;
 alter table recordatorios add column if not exists avisado_de timestamptz;
+-- desde cuándo falla el envío (para mostrar "Hay un aviso atrasado")
+alter table recordatorios add column if not exists demorado_desde timestamptz;
 create index if not exists recordatorios_avisar_en_idx on recordatorios (avisar_en) where avisar_en is not null;

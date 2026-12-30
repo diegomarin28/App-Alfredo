@@ -63,7 +63,7 @@ describe('agendaInicial', () => {
 describe('posponerHora', () => {
   const r = rec({ dia: '12-01', repeticion: 'diaria', avisadoDe: iso('2026-12-30 09:00'), avisarEn: iso('2026-12-31 09:00'), ocurrencia: iso('2026-12-31 09:00') })
   it('10 minutos, sigue siendo por la ocurrencia de hoy', () => {
-    expect(posponerHora(r, '10min', t('2026-12-30 09:03'))).toEqual({ avisarEn: iso('2026-12-30 09:13'), ocurrencia: iso('2026-12-30 09:00'), avisadoDe: null })
+    expect(posponerHora(r, '10min', t('2026-12-30 09:03'))).toEqual({ avisarEn: iso('2026-12-30 09:13'), ocurrencia: iso('2026-12-30 09:00'), avisadoDe: null, demoradoDesde: null })
   })
   it('1 hora, y mañana a la misma hora', () => {
     expect(posponerHora(r, '1hora', t('2026-12-30 09:03')).avisarEn).toBe(iso('2026-12-30 10:03'))
@@ -83,10 +83,10 @@ describe('listoHora', () => {
   })
   it('Listo en el aviso del día antes: no vuelve a avisar por esa vez', () => {
     const r = rec({ avisoMinutos: 1440, avisadoDe: iso('2026-12-31 09:00'), avisarEn: iso('2026-12-31 09:00'), ocurrencia: iso('2026-12-31 09:00') })
-    expect(listoHora(r, t('2026-12-30 09:05'))).toEqual({ avisadoDe: null, avisarEn: null, ocurrencia: null, resueltoAnio: 2026 })
+    expect(listoHora(r, t('2026-12-30 09:05'))).toEqual({ avisadoDe: null, avisarEn: null, ocurrencia: null, demoradoDesde: null, resueltoAnio: 2026 })
   })
   it('una vez, ya avisado: resuelto y sin nada agendado', () => {
-    expect(listoHora(rec({ avisadoDe: iso('2026-12-31 09:00') }), t('2027-01-02 09:05'))).toEqual({ avisadoDe: null, avisarEn: null, ocurrencia: null, resueltoAnio: 2026 })
+    expect(listoHora(rec({ avisadoDe: iso('2026-12-31 09:00') }), t('2027-01-02 09:05'))).toEqual({ avisadoDe: null, avisarEn: null, ocurrencia: null, demoradoDesde: null, resueltoAnio: 2026 })
   })
 })
 

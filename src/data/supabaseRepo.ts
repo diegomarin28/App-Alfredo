@@ -141,7 +141,7 @@ export class SupabaseRepo implements Repo {
   /** Solo se recuerda el sí: así la app se entera sola cuando se aplica la migración. */
   async soportaHoras(): Promise<boolean> {
     if (this.conHoras) return true
-    const { error } = await this.db.from('recordatorios').select('hora, aviso_minutos, avisar_en, ocurrencia, avisado_de').limit(1)
+    const { error } = await this.db.from('recordatorios').select('hora, aviso_minutos, avisar_en, ocurrencia, avisado_de, demorado_desde').limit(1)
     if (error && (error.code === '42703' || error.code === 'PGRST204')) return false
     falla(error, 'recordatorios.soportaHoras')
     return (this.conHoras = true)
@@ -152,6 +152,14 @@ export class SupabaseRepo implements Repo {
       .order('avisar_en', { ascending: true }).limit(MAX_POR_AVISAR)
     falla(error, 'recordatorios.porAvisar')
     return (data ?? []).map((r) => dbAFila<Recordatorio>(r, CONSERVAR_NULL.recordatorios))
+  }
+
+  async hayAvisoAtrasado(desdeIso: string): Promise<boolean> {
+    const mirar = (columna: string) => this.db.from('recordatorios').select('id').lte(columna, desdeIso).limit(1)
+    const [sinSalir, fallando] = await Promise.all([mirar('avisar_en'), mirar('demorado_desde')])
+    falla(sinSalir.error, 'recordatorios.atrasados')
+    falla(fallando.error, 'recordatorios.atrasados')
+    return (sinSalir.data ?? []).length + (fallando.data ?? []).length > 0
   }
 
   async cambiarSiAvisa(id: string, esperado: string, cambio: Cambio<Recordatorio>): Promise<boolean> {

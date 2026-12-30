@@ -61,8 +61,10 @@ export default function FormRecordatorio({ inicial, etiqueta, ahoraIso, conHoras
   const router = useRouter()
   const idForm = useId()
   // la pantalla puede quedar abierta horas: se suma lo que pasó desde que se dibujó
-  const [cargada] = useState(() => Date.now())
-  const ahora = () => new Date(Date.parse(ahoraIso) + Date.now() - cargada)
+  // (y desde que se volvió a pedir, si se recargó)
+  const [base, setBase] = useState(() => ({ iso: ahoraIso, en: Date.now() }))
+  if (base.iso !== ahoraIso) setBase({ iso: ahoraIso, en: Date.now() })
+  const ahora = () => new Date(Date.parse(base.iso) + Date.now() - base.en)
   const [abierto, setAbierto] = useState(false)
   const [error, setError] = useState('')
   const [enviando, setEnviando] = useState(false)

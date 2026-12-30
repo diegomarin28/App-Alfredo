@@ -17,7 +17,7 @@ export async function enviarPorHora({ repo, push, ahora }: { repo: Repo; push: P
 
   async function uno(r: Recordatorio): Promise<number> {
     const reserva = new Date(ahora.getTime() + RESERVA_MS).toISOString()
-    if (!(await repo.cambiarSiAvisa(r.id, r.avisarEn!, { avisarEn: reserva }))) return 0 // lo tomó otra vuelta o lo cambió él
+    if (!(await repo.cambiarSiAvisa(r.id, r.avisarEn!, { avisarEn: reserva, demoradoDesde: r.demoradoDesde ?? r.avisarEn }))) return 0 // lo tomó otra vuelta o lo cambió él
     const vez = r.ocurrencia ?? r.avisarEn!
     const { enviados, fallidos } = await enviarATodos(repo, push, subs, {
       titulo: r.titulo, cuerpo: textoCuando(vez, ahora), url: `/recordatorios?id=${r.id}`, urgente: true,
@@ -25,7 +25,7 @@ export async function enviarPorHora({ repo, push, ahora }: { repo: Repo; push: P
     if (enviados === 0 && fallidos > 0) return 0 // queda la reserva: se reintenta
     const sigue = proximoAviso(r, ahora)
     // si lo pospuso, editó o marcó "Listo" mientras se mandaba, la reserva ya no está y vale lo suyo
-    await repo.cambiarSiAvisa(r.id, reserva, { avisadoDe: vez, avisarEn: sigue?.avisarEn ?? null, ocurrencia: sigue?.ocurrencia ?? null })
+    await repo.cambiarSiAvisa(r.id, reserva, { avisadoDe: vez, avisarEn: sigue?.avisarEn ?? null, ocurrencia: sigue?.ocurrencia ?? null, demoradoDesde: null })
     return enviados
   }
 

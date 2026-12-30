@@ -53,11 +53,11 @@ function Proximo({ href, icono, tono, titulo, detalle, urgente = false }: {
   )
 }
 
-/** Un aviso con hora que lleva más de 10 minutos sin salir: el reloj no está andando. Si no se puede saber, no alarma. */
+/** Un aviso con hora que lleva más de 10 minutos sin salir: no anda el reloj o falla el envío. Si no se puede saber, no alarma. */
 async function hayAtrasados(repo: Repo): Promise<boolean> {
   try {
     if (!(await repo.soportaHoras())) return false
-    return (await repo.recordatoriosPorAvisar(new Date(ahora().getTime() - 10 * 60_000).toISOString())).length > 0
+    return await repo.hayAvisoAtrasado(new Date(ahora().getTime() - 10 * 60_000).toISOString())
   } catch (e) {
     console.error('[inicio] no se pudieron mirar los avisos atrasados', e)
     return false

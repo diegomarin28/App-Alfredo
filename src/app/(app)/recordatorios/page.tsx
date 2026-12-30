@@ -47,7 +47,7 @@ function horaActiva(r: Recordatorio, ahoraD: Date): { cuando: string; vuelve?: s
   const vez = r.avisadoDe ?? r.ocurrencia
   if (!r.hora || !vez) return undefined
   // más tarde que la vez a la que corresponde: lo pospuso
-  const pospuesto = !r.avisadoDe && r.avisarEn && Date.parse(r.avisarEn) > Date.parse(vez)
+  const pospuesto = !r.avisadoDe && !r.demoradoDesde && r.avisarEn && Date.parse(r.avisarEn) > Date.parse(vez)
   return { cuando: textoCuando(vez, ahoraD), ...(pospuesto ? { vuelve: textoCuando(r.avisarEn!, ahoraD).replace(/^./, (l) => l.toLowerCase()) } : {}) }
 }
 

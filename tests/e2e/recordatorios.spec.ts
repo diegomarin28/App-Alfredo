@@ -355,3 +355,36 @@ test('sin hora: para mañana viene marcado 1 día, y Resuelto también se deshac
   await page.getByRole('button', { name: 'Deshacer' }).click()
   await expect(activo(page, 'Brindis')).toContainText('falta 1 día')
 })
+
+test('Deshacer no pisa lo que cambió después', async ({ page }) => {
+  await resetear(page, { ahora: AHORA, sinSeed: true, datos: { recordatorios: [CON_HORA] } })
+  await entrarComo(page, 'owner')
+  await page.goto('/recordatorios')
+  const posponer = activo(page, 'Llamar al médico').getByRole('button', { name: 'Posponer' })
+  await hidratado(posponer)
+  await posponer.click()
+  await page.getByRole('button', { name: '10 minutos' }).click()
+  await expect(page.getByText('Te lo recuerdo de nuevo hoy a las 10:30.')).toBeVisible()
+  await page.getByRole('button', { name: 'Editar Llamar al médico' }).click()
+  const hoja = page.getByRole('dialog', { name: 'Editar recordatorio' })
+  await hoja.getByLabel('Hora', { exact: true }).fill('15:30')
+  await hoja.getByRole('button', { name: 'Guardar' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Deshacer' }).click()
+  await expect(page.getByText('Ese recordatorio ya cambió, no se puede deshacer.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Deshacer' })).toHaveCount(0)
+  const r = await (await page.request.post('/api/recordatorios/h1', { data: { accion: 'posponer', cuanto: '1hora' } })).json()
+  expect(r.antes).toMatchObject({ avisarEn: '2026-12-30T18:30:00.000Z' }) // sigue agendado a las 15:30
+})
+
+test('"Listo" en el aviso de 1 día antes dice que ya no avisa a la hora, y se puede deshacer', async ({ page }) => {
+  await resetear(page, { ahora: AHORA, sinSeed: true, datos: { recordatorios: [{
+    ...CON_HORA, dia: '12-31', avisoMinutos: 1440, avisadoDe: '2026-12-31T13:00:00.000Z', ocurrencia: '2026-12-31T13:00:00.000Z', avisarEn: '2026-12-31T13:00:00.000Z',
+  }] } })
+  await entrarComo(page, 'owner')
+  await page.goto('/recordatorios?id=h1')
+  await page.getByRole('dialog', { name: 'Llamar al médico' }).getByRole('button', { name: 'Listo' }).click()
+  await expect(page.getByText('¡Listo! Ya no te aviso a la hora.')).toBeVisible()
+  await page.getByRole('button', { name: 'Deshacer' }).click()
+  await expect(activo(page, 'Llamar al médico')).toContainText('Mañana a las 10:00')
+})

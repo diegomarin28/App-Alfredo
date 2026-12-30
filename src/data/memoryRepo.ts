@@ -135,6 +135,11 @@ export class MemoryRepo implements Repo {
       .sort((a, b) => vence(a) - vence(b))
   }
 
+  async hayAvisoAtrasado(desdeIso: string): Promise<boolean> {
+    const paso = (x?: string) => !!x && Date.parse(x) <= Date.parse(desdeIso)
+    return (await this.recordatorios.list()).some((r) => paso(r.avisarEn) || paso(r.demoradoDesde))
+  }
+
   async cambiarSiAvisa(id: string, esperado: string, cambio: Cambio<Recordatorio>): Promise<boolean> {
     const tabla = this.recordatorios as unknown as TablaMemoria<Recordatorio>
     return tabla.cambiarSi(id, (f) => Date.parse(String(f.avisarEn)) === Date.parse(esperado), cambio)
