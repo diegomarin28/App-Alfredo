@@ -14,6 +14,8 @@ export interface ArgsReset {
   hoy?: string
   /** instante ISO: hora actual del servidor (y de ahí sale "hoy") */
   ahora?: string
+  /** true: como la base sin la migración 0011 (recordatorios sin hora) */
+  sinHoras?: boolean
 }
 
 function contexto(x: APIRequestContext | Page): APIRequestContext {

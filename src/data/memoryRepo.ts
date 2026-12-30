@@ -2,7 +2,7 @@ import {
   CARPETAS_INICIALES, CONSERVAR_NULL, CONFIG_POR_DEFECTO, ENTIDADES, RECORDATORIOS_INICIALES,
   validarPathArchivo, type Cambio, type Entidad, type Nuevo, type Repo, type Tabla,
 } from './repo'
-import type { Config } from '@/domain/tipos'
+import type { Config, Recordatorio } from '@/domain/tipos'
 
 type Fila = { id: string; creadoEn?: string } & Record<string, unknown>
 
@@ -94,6 +94,9 @@ export class MemoryRepo implements Repo {
   passkeys = new TablaMemoria<never>() as unknown as Repo['passkeys']
   suscripciones = new TablaMemoria<never>() as unknown as Repo['suscripciones']
 
+  /** Solo pruebas: false simula la base sin la migración 0011. */
+  conHoras = true
+
   private config: Config = { ...CONFIG_POR_DEFECTO }
   private archivos = new Map<string, { bytes: Uint8Array; tipo: string }>()
 
@@ -107,9 +110,29 @@ export class MemoryRepo implements Repo {
 
   /** Borra todo y deja la config por defecto. */
   vaciar(): void {
+    this.conHoras = true
     for (const e of ENTIDADES) (this[e as Entidad] as unknown as TablaMemoria<never>).vaciar()
     this.config = { ...CONFIG_POR_DEFECTO }
     this.archivos.clear()
+  }
+
+  async soportaHoras(): Promise<boolean> {
+    return this.conHoras
+  }
+
+  async recordatoriosPorAvisar(ahoraIso: string): Promise<Recordatorio[]> {
+    const vence = (r: Recordatorio) => Date.parse(r.avisarEn ?? '')
+    return (await this.recordatorios.list())
+      .filter((r) => vence(r) <= Date.parse(ahoraIso))
+      .sort((a, b) => vence(a) - vence(b))
+  }
+
+  async cambiarSiAvisa(id: string, esperado: string, cambio: Cambio<Recordatorio>): Promise<boolean> {
+    const actual = await this.recordatorios.get(id)
+    if (!actual?.avisarEn || Date.parse(actual.avisarEn) !== Date.parse(esperado)) return false
+    // update() cambia la fila antes de ceder el turno: nadie se mete entre la comparación y el cambio
+    await this.recordatorios.update(id, cambio)
+    return true
   }
 
   async getConfig(): Promise<Config> {

@@ -41,6 +41,12 @@ export interface Repo {
   usoIa: Tabla<UsoIa>
   passkeys: Tabla<Passkey>
   suscripciones: Tabla<Suscripcion>
+  /** false mientras la migración 0011 no esté aplicada: ahí no se escribe ninguna columna de hora. */
+  soportaHoras(): Promise<boolean>
+  /** Recordatorios con hora cuyo aviso es de `ahoraIso` o antes, del más viejo al más nuevo. */
+  recordatoriosPorAvisar(ahoraIso: string): Promise<Recordatorio[]>
+  /** Cambia el recordatorio solo si su `avisarEn` sigue siendo `esperado` (atómico). Devuelve si lo cambió. */
+  cambiarSiAvisa(id: string, esperado: string, cambio: Cambio<Recordatorio>): Promise<boolean>
   getConfig(): Promise<Config>
   setConfig(patch: Partial<Config>): Promise<Config>
   /** path debe empezar con `fotos/` o `documentos/`. Devuelve el path. */
@@ -50,7 +56,7 @@ export interface Repo {
   removeArchivo(path: string): Promise<void>
 }
 
-export type Entidad = Exclude<keyof Repo, 'getConfig' | 'setConfig' | 'uploadArchivo' | 'urlArchivo' | 'removeArchivo'>
+export type Entidad = Exclude<keyof Repo, 'soportaHoras' | 'recordatoriosPorAvisar' | 'cambiarSiAvisa' | 'getConfig' | 'setConfig' | 'uploadArchivo' | 'urlArchivo' | 'removeArchivo'>
 
 export const ENTIDADES: Entidad[] = [
   'fechas', 'recordatorios', 'vencimientos', 'personasCasa', 'eventosCasa',

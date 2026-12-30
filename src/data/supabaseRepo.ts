@@ -3,12 +3,14 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import {
   CONSERVAR_NULL, ENTIDADES, TABLAS, validarPathArchivo, type Cambio, type Entidad, type Nuevo, type Repo, type Tabla,
 } from './repo'
-import type { Config } from '@/domain/tipos'
+import type { Config, Recordatorio } from '@/domain/tipos'
 import { esIdInvalido, falla, leerTodo, type ErrorDb } from './supabaseUtil'
 import { diaCorto } from '@/domain/fechaTexto'
 
 const BUCKET = 'archivos'
 const URL_SEGUNDOS = 60 * 60
+/** Por vuelta del reloj; si hubiera más, salen en la siguiente. */
+const MAX_POR_AVISAR = 100
 
 const aSnake = (k: string) => k.replace(/[A-Z]/g, (m) => '_' + m.toLowerCase())
 const aCamel = (k: string) => k.replace(/_([a-z])/g, (_, m: string) => m.toUpperCase())
@@ -132,6 +134,30 @@ export class SupabaseRepo implements Repo {
         ...(e === 'pendientes' ? { sinColumna: PENDIENTES_SIN_FECHA } : {}),
       })
     }
+  }
+
+  private conHoras = false
+
+  /** Solo se recuerda el sí: así la app se entera sola cuando se aplica la migración. */
+  async soportaHoras(): Promise<boolean> {
+    if (this.conHoras) return true
+    const { error } = await this.db.from('recordatorios').select('hora, aviso_minutos, avisar_en, ocurrencia, avisado_de').limit(1)
+    if (error && (error.code === '42703' || error.code === 'PGRST204')) return false
+    falla(error, 'recordatorios.soportaHoras')
+    return (this.conHoras = true)
+  }
+
+  async recordatoriosPorAvisar(ahoraIso: string): Promise<Recordatorio[]> {
+    const { data, error } = await this.db.from('recordatorios').select('*').lte('avisar_en', ahoraIso)
+      .order('avisar_en', { ascending: true }).limit(MAX_POR_AVISAR)
+    falla(error, 'recordatorios.porAvisar')
+    return (data ?? []).map((r) => dbAFila<Recordatorio>(r, CONSERVAR_NULL.recordatorios))
+  }
+
+  async cambiarSiAvisa(id: string, esperado: string, cambio: Cambio<Recordatorio>): Promise<boolean> {
+    const { data, error } = await this.db.from('recordatorios').update(filaADb(cambio)).eq('id', id).eq('avisar_en', esperado).select('id')
+    falla(error, 'recordatorios.cambiarSiAvisa')
+    return (data ?? []).length > 0
   }
 
   async getConfig(): Promise<Config> {

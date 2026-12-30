@@ -1,7 +1,7 @@
 /**
  * SOLO PARA PRUEBAS. 404 salvo ENABLE_TEST_ROUTES=1 + NODE_ENV≠production + datos en memoria.
  *   POST /api/test/login  { rol: 'owner' | 'familia' }
- *   POST /api/test/reset  { datos?, config?, sinSeed?, hoy?, ahora? }  (config.bienvenidaVista es true salvo que se pida)
+ *   POST /api/test/reset  { datos?, config?, sinSeed?, hoy?, ahora?, sinHoras? }  (config.bienvenidaVista es true salvo que se pida)
  *   POST /api/test/ai     { respuestas: Partial<AiResultado>[] }  reemplaza la cola de la IA falsa (y borra sus llamadas)
  *   GET|POST /api/test/ai-llamadas  llamadas recibidas por la IA falsa y mails enviados
  */
@@ -55,6 +55,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     if (b.hoy !== undefined && !(typeof b.hoy === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.hoy))) return mal('hoy inválido')
     if (b.ahora !== undefined && !(typeof b.ahora === 'string' && !Number.isNaN(Date.parse(b.ahora)))) return mal('ahora inválido')
     repo.vaciar()
+    repo.conHoras = !b.sinHoras
     if (!b.sinSeed) repo.seed()
     for (const [entidad, filas] of Object.entries(datos)) {
       if (!Array.isArray(filas)) return mal(`${entidad} debe ser una lista`)

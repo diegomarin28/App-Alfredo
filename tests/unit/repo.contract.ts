@@ -123,6 +123,26 @@ export function repoContract(nombre: string, makeRepo: () => Promise<Repo>, opts
       }
     })
 
+    it('recordatorios por avisar: los de ahora o antes; reservar uno solo sale una vez', async () => {
+      const repo = await makeRepo()
+      if (!(await repo.soportaHoras())) return
+      const base = { titulo: 'Test', dia: '01-02', avisarDiasAntes: 0, hora: '09:00', avisoMinutos: 0 }
+      const crear = (avisarEn?: string) => repo.recordatorios.create({ ...base, ...(avisarEn ? { avisarEn, ocurrencia: avisarEn } : {}) })
+      const [antes, justo, despues, nunca] = [await crear('2020-01-01T12:00:00.000Z'), await crear('2020-01-01T12:01:00.000Z'), await crear('2020-01-01T12:01:00.001Z'), await crear()]
+      try {
+        const ids = (await repo.recordatoriosPorAvisar('2020-01-01T12:01:00.000Z')).map((r) => r.id)
+        expect(ids).toEqual([antes.id, justo.id])
+        const nuevo = { avisarEn: '2020-01-01T12:05:00.000Z' }
+        // el mismo instante escrito como lo devuelve Postgres
+        expect(await repo.cambiarSiAvisa(antes.id, '2020-01-01T12:00:00+00:00', nuevo)).toBe(true)
+        expect(await repo.cambiarSiAvisa(antes.id, '2020-01-01T12:00:00+00:00', nuevo)).toBe(false)
+        expect(Date.parse((await repo.recordatorios.get(antes.id))!.avisarEn!)).toBe(Date.parse(nuevo.avisarEn))
+        expect(await repo.cambiarSiAvisa(nunca.id, '2020-01-01T12:00:00Z', nuevo)).toBe(false)
+      } finally {
+        for (const r of [antes, justo, despues, nunca]) await repo.recordatorios.remove(r.id)
+      }
+    })
+
     it('update de algo que no existe falla', async () => {
       const repo = await makeRepo()
       await expect(repo.pendientes.update(uid(), { hecho: true })).rejects.toThrow()
