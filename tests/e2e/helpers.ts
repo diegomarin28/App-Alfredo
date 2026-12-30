@@ -12,6 +12,8 @@ export interface ArgsReset {
   sinSeed?: boolean
   /** YYYY-MM-DD: "hoy" del servidor; sin esto vuelve a la fecha real */
   hoy?: string
+  /** instante ISO: hora actual del servidor (y de ahí sale "hoy") */
+  ahora?: string
 }
 
 function contexto(x: APIRequestContext | Page): APIRequestContext {

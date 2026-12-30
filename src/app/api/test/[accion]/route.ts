@@ -1,7 +1,7 @@
 /**
  * SOLO PARA PRUEBAS. 404 salvo ENABLE_TEST_ROUTES=1 + NODE_ENV≠production + datos en memoria.
  *   POST /api/test/login  { rol: 'owner' | 'familia' }
- *   POST /api/test/reset  { datos?, config?, sinSeed?, hoy? }  (config.bienvenidaVista es true salvo que se pida)
+ *   POST /api/test/reset  { datos?, config?, sinSeed?, hoy?, ahora? }  (config.bienvenidaVista es true salvo que se pida)
  *   POST /api/test/ai     { respuestas: Partial<AiResultado>[] }  reemplaza la cola de la IA falsa (y borra sus llamadas)
  *   GET|POST /api/test/ai-llamadas  llamadas recibidas por la IA falsa y mails enviados
  */
@@ -13,7 +13,7 @@ import type { FakeEmailSender } from '@/ai/email'
 import { getRepo } from '@/data/getRepo'
 import type { MemoryRepo } from '@/data/memoryRepo'
 import { ENTIDADES, type Entidad } from '@/data/repo'
-import { setHoyDePrueba } from '@/domain/fechas'
+import { setAhoraDePrueba, setHoyDePrueba } from '@/domain/fechas'
 import type { Config } from '@/domain/tipos'
 
 type Ctx = { params: Promise<{ accion: string }> }
@@ -53,6 +53,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     const desconocida = Object.keys(datos).find((k) => !ENTIDADES.includes(k as Entidad))
     if (desconocida) return mal(`entidad desconocida: ${desconocida}`)
     if (b.hoy !== undefined && !(typeof b.hoy === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.hoy))) return mal('hoy inválido')
+    if (b.ahora !== undefined && !(typeof b.ahora === 'string' && !Number.isNaN(Date.parse(b.ahora)))) return mal('ahora inválido')
     repo.vaciar()
     if (!b.sinSeed) repo.seed()
     for (const [entidad, filas] of Object.entries(datos)) {
@@ -63,6 +64,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     // Las pruebas arrancan con la Bienvenida ya vista (salvo que pidan verla con config.bienvenidaVista: false).
     await repo.setConfig({ bienvenidaVista: true, ...((b.config ?? {}) as Partial<Config>) })
     setHoyDePrueba((b.hoy as string | undefined) ?? null)
+    setAhoraDePrueba((b.ahora as string | undefined) ?? null)
     return NextResponse.json({ ok: true })
   }
 

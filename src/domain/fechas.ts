@@ -4,6 +4,8 @@ import { diasDeAviso, posponerPor, proximaDeRecordatorio, resolverRecordatorio }
 declare global {
   // eslint-disable-next-line no-var
   var __hoyDePrueba: string | undefined
+  // eslint-disable-next-line no-var
+  var __ahoraDePrueba: string | undefined
 }
 
 const DIA_MS = 86_400_000
@@ -20,9 +22,25 @@ export function setHoyDePrueba(fecha: string | null): void {
   globalThis.__hoyDePrueba = fecha ?? undefined
 }
 
+/** Fija (o limpia con null) el instante actual; solo lo usa la ruta de pruebas. */
+export function setAhoraDePrueba(iso: string | null): void {
+  globalThis.__ahoraDePrueba = iso ?? undefined
+}
+
+/** Único origen de la hora actual. En pruebas con solo el día fijado son las 10:00 de Montevideo. */
+export function ahora(): Date {
+  if (process.env.NODE_ENV !== 'production') {
+    if (globalThis.__ahoraDePrueba) return new Date(globalThis.__ahoraDePrueba)
+    const dia = globalThis.__hoyDePrueba ?? process.env.TEST_TODAY
+    if (dia) return new Date(`${dia}T10:00:00-03:00`)
+  }
+  return new Date()
+}
+
 /** Único origen de "hoy" para pantallas y rutas; nunca usar new Date() directo. */
 export function hoy(): string {
   if (process.env.NODE_ENV !== 'production') {
+    if (globalThis.__ahoraDePrueba) return hoyMontevideo(new Date(globalThis.__ahoraDePrueba))
     if (globalThis.__hoyDePrueba) return globalThis.__hoyDePrueba
     if (process.env.TEST_TODAY) return process.env.TEST_TODAY
   }

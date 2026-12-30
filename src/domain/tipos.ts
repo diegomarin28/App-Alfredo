@@ -41,6 +41,16 @@ export interface Recordatorio {
   anio?: number
   /** "Posponer" por defecto, en días (falta = 15) */
   posponerDias?: number
+  /** HH:MM de Montevideo (la base devuelve HH:MM:SS). Falta = sin hora: aviso diario cerca de las 11 */
+  hora?: string
+  /** con hora: cuántos minutos antes avisar (0 = a esa hora) */
+  avisoMinutos?: number
+  /** con hora: instante ISO del próximo aviso a mandar */
+  avisarEn?: string
+  /** con hora: instante ISO de la vez a la que corresponde `avisarEn` */
+  ocurrencia?: string
+  /** con hora: vez ya avisada que todavía no se marcó "Listo" */
+  avisadoDe?: string
   /** semanal: días marcados, 1 = lunes … 7 = domingo (falta = el día de la semana de la fecha) */
   diasSemana?: number[]
 }
