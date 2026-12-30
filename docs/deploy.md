@@ -146,3 +146,7 @@ Alfredo no ve este link: lo arma y lo comparte Diego por WhatsApp. Se arma así:
 - [ ] Mensajes con la clave real sugiere una respuesta (`claude-sonnet-5-5`, sin pensar).
 - [ ] Dictado: las pausas y el tope de 5 reinicios automáticos se comportan bien.
 - [ ] La hoja de Face ID no deja las contraseñas bloqueadas por el bloqueo automático al ocultarse la app (desbloquear varias veces seguidas).
+- [ ] Recordatorio con hora (después de aplicar `0011` y el reloj): cargar uno para dentro de 3 minutos, cerrar la app y ver que el aviso llega alrededor de ese minuto.
+- [ ] Tocar ese aviso abre la app en ese recordatorio, con **Listo**, 10 minutos, 1 hora y Mañana.
+- [ ] Al borrar y volver a instalar la app, Inicio dice "Los avisos están apagados" y **Activar** los prende.
+- [ ] `pnpm probar-haiku "Recordame mañana a las 9 llamar al médico"` devuelve `recordatorioUna` con la hora 09:00.
