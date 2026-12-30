@@ -7,6 +7,8 @@ export interface Aviso {
   titulo: string
   cuerpo: string
   url: string
+  /** recordatorio con hora: que llegue ya aunque el teléfono esté ahorrando batería */
+  urgente?: boolean
 }
 
 export interface DatosAvisos {
@@ -31,7 +33,8 @@ export function avisosDelDia(datos: DatosAvisos, hoy: string): Aviso[] {
     if (f.tipo !== 'otra' || proximaDeFecha(f, hoy) !== hoy) continue
     avisos.push({ titulo: `Hoy: ${f.nombre}`, cuerpo: f.hora ? `A las ${f.hora.slice(0, 5)}` : '', url: '/calendario' })
   }
-  for (const r of recordatoriosActivos(datos.recordatorios, hoy)) {
+  // los que tienen hora avisan aparte, a su hora (porHora.ts)
+  for (const r of recordatoriosActivos(datos.recordatorios.filter((x) => !x.hora), hoy)) {
     const cuerpo = r.dias === 0 ? 'Es hoy' : r.dias === 1 ? 'Falta 1 día' : `Faltan ${cantidad(r.dias, 'día')}`
     avisos.push({ titulo: r.titulo, cuerpo, url: '/recordatorios' })
   }

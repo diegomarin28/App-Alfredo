@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { autorizado, manejarCron } from '@/avisos/cron'
 import { getPush } from '@/avisos/push'
 import { getRepo } from '@/data/getRepo'
-import { hoy } from '@/domain/fechas'
+import { ahora, hoy } from '@/domain/fechas'
 
 export const dynamic = 'force-dynamic'
 
@@ -15,5 +15,5 @@ export async function GET(req: Request) {
     console.error('[avisos] push no configurado', e)
     return NextResponse.json({ error: 'Push no configurado.' }, { status: 500 })
   }
-  return manejarCron(req, { repo: getRepo(), push, hoy: hoy() })
+  return manejarCron(req, { repo: getRepo(), push, hoy: hoy(), ahora: ahora() })
 }

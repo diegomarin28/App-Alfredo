@@ -57,6 +57,21 @@ La pública va en `VAPID_PUBLIC_KEY` y en `NEXT_PUBLIC_VAPID_PUBLIC_KEY`; la pri
 
 `vercel.json` programa `/api/cron/avisos` con `0 14 * * *`: todos los días a las 14:00 UTC, que son las **11:00 de Montevideo**. En el plan **Hobby** de Vercel los cron no son puntuales: el aviso sale en algún momento **entre las 11:00 y las 11:59** de Montevideo (en Pro sale a la hora exacta). Si definís `CRON_SECRET`, Vercel manda `Authorization: Bearer $CRON_SECRET` automáticamente y la ruta lo exige. Para probar a mano: `curl -H "Authorization: Bearer <CRON_SECRET>" https://<dominio>/api/cron/avisos`.
 
+### Recordatorios con hora (reloj en Supabase)
+
+Los recordatorios con hora no esperan al cron diario: Supabase revisa cada minuto si hay alguno para mandar y, solo en ese caso, llama a `/api/cron/recordatorios`. El aviso llega alrededor de un minuto después de la hora elegida, como mucho, más lo que tarde Apple. El cron diario manda los que hayan quedado atrasados, como respaldo.
+
+Pasos, **en este orden**:
+
+1. En Supabase > SQL Editor, correr `supabase/migrations/0011_recordatorios_hora.sql`. No cambia ningún recordatorio que ya exista, y la versión anterior de la app sigue andando con esa base. Hasta este paso, la app no ofrece hora.
+2. Desplegar esta versión.
+3. Copiar `supabase/manual/reloj_recordatorios.sql` en el SQL Editor, reemplazar `<URL>` (la dirección final de la app, sin barra al final y que no redirija) y `<CRON_SECRET>` (el mismo valor que en Vercel) y correrlo. **No guardar el archivo con el secreto adentro.**
+4. Crear un recordatorio para dentro de 2 minutos y ver que llegue.
+
+**No dejes mucho tiempo entre los pasos 1 y 3:** con la migración aplicada la app ya ofrece hora, y sin el reloj esos avisos recién salen con el cron de las 11 (la app muestra "Hay un aviso atrasado").
+
+Para ver si anda o para frenarlo, las consultas están al final del mismo archivo.
+
 ## 4. Duración de las funciones de IA
 
 Las rutas de IA declaran cuánto pueden tardar: `/api/ai/mensajes` hasta **60 s** y `/api/ai/contame` hasta **300 s** (`maxDuration`; Contame hace varias rondas con el modelo). Con **Fluid compute** (viene activado por defecto en los proyectos nuevos) el plan **Hobby** permite `maxDuration` de hasta 300 s, así que alcanza. Verificá que Fluid compute esté **Enabled** en Vercel > Project > Settings > Functions: si está apagado, el tope es menor, Vercel recorta la duración y un Contame largo puede cortarse con error.

@@ -24,7 +24,7 @@ export class WebPushSender implements PushSender {
     await sendNotification(
       { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
       JSON.stringify(payload),
-      { vapidDetails: { subject: this.subject, publicKey: this.publica, privateKey: this.privada }, TTL: 60 * 60 * 12 },
+      { vapidDetails: { subject: this.subject, publicKey: this.publica, privateKey: this.privada }, TTL: 60 * 60 * 12, ...(payload.urgente ? { urgency: 'high' as const } : {}) },
     )
   }
 }

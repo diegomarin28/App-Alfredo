@@ -61,6 +61,14 @@ class TablaMemoria<E extends { id: string }> implements Tabla<E> {
     return { ...fila } as unknown as E
   }
 
+  /** Compara y cambia sin ceder el turno: nadie se mete en el medio. */
+  cambiarSi(id: string, cumple: (f: Fila) => boolean, patch: Cambio<E>): boolean {
+    const actual = this.filas.get(id)
+    if (!actual || !cumple(actual)) return false
+    void this.update(id, patch)
+    return true
+  }
+
   async remove(id: string): Promise<void> {
     this.filas.delete(id)
     this.posicion.delete(id)
@@ -128,11 +136,8 @@ export class MemoryRepo implements Repo {
   }
 
   async cambiarSiAvisa(id: string, esperado: string, cambio: Cambio<Recordatorio>): Promise<boolean> {
-    const actual = await this.recordatorios.get(id)
-    if (!actual?.avisarEn || Date.parse(actual.avisarEn) !== Date.parse(esperado)) return false
-    // update() cambia la fila antes de ceder el turno: nadie se mete entre la comparación y el cambio
-    await this.recordatorios.update(id, cambio)
-    return true
+    const tabla = this.recordatorios as unknown as TablaMemoria<Recordatorio>
+    return tabla.cambiarSi(id, (f) => Date.parse(String(f.avisarEn)) === Date.parse(esperado), cambio)
   }
 
   async getConfig(): Promise<Config> {

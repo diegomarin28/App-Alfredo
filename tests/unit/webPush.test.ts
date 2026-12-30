@@ -17,4 +17,9 @@ describe('WebPushSender', () => {
       expect.objectContaining({ vapidDetails: { subject: 'mailto:x@y.z', publicKey: 'pub', privateKey: 'priv' } }),
     )
   })
+  it('uno con hora sale con urgencia alta', async () => {
+    const s = new WebPushSender('pub', 'priv', 'mailto:x@y.z')
+    await s.enviar({ endpoint: 'https://push.example/1', p256dh: 'p', auth: 'a' }, { titulo: 'T', cuerpo: 'C', url: '/', urgente: true })
+    expect(sendNotification).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ urgency: 'high' }))
+  })
 })
