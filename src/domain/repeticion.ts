@@ -96,17 +96,44 @@ function base(dia: string, anio: number | undefined, hoyStr: string): string {
   return `${anio ?? hoyStr.slice(0, 4)}-${dia}`
 }
 
+/**
+ * Desde cuándo se repite. Lo diario, semanal y mensual sin año ya empezó: si este año la fecha todavía no llegó, se
+ * cuenta desde una anterior (si no, el 1 de enero algo diario del 10/12 dejaría de avisar hasta diciembre).
+ */
+function inicio(dia: string, anio: number | undefined, rep: Repeticion, hoyStr: string): string {
+  const b = base(dia, anio, hoyStr)
+  if (anio != null || rep === 'anual' || rep === 'nunca' || b <= hoyStr) return b
+  // 364 días = 52 semanas justas: conserva el día de la semana
+  return rep === 'semanal' ? sumarDias(b, -364) : base(dia, Number(hoyStr.slice(0, 4)) - 1, hoyStr)
+}
+
+type ConInicio = { dia: string | null; repeticion?: Repeticion; anio?: number }
+
+/**
+ * Año a guardar en lo que se repite. Sin año escrito, lo diario, semanal y mensual guarda el actual, así una fecha
+ * futura vale como inicio. Al editar uno viejo sin año sin tocarle la fecha ni la repetición, sigue sin año.
+ */
+export function conAnioDeInicio(v: ConInicio, actual: ConInicio | null, hoyStr: string): number | undefined {
+  if (v.anio != null || v.dia === null) return v.anio
+  const rep = v.repeticion ?? 'anual'
+  if (rep === 'anual' || rep === 'nunca') return undefined
+  if (actual && actual.anio == null && actual.dia === v.dia && (actual.repeticion ?? 'anual') === rep) return undefined
+  return Number(hoyStr.slice(0, 4))
+}
+
 /** Próxima ocurrencia de una fecha del Calendario (el cumpleaños, todos los años); null si no tiene fecha. */
 export function proximaDeFecha(f: Pick<Fecha, 'tipo' | 'dia' | 'repeticion' | 'anioEvento' | 'diasSemana'>, hoyStr: string): string | null {
   if (f.dia === null) return null // cumpleaños sin fecha todavía
   if (f.tipo === 'cumple') return proximaRepeticion(base(f.dia, undefined, hoyStr), 'anual', hoyStr)
-  return proximaRepeticion(base(f.dia, f.anioEvento, hoyStr), f.repeticion ?? 'anual', hoyStr, f.diasSemana)
+  const rep = f.repeticion ?? 'anual'
+  return proximaRepeticion(inicio(f.dia, f.anioEvento, rep, hoyStr), rep, hoyStr, f.diasSemana)
 }
 
 /** Próxima ocurrencia de un recordatorio; null si no tiene fecha o ya pasó (y no se repite). */
 export function proximaDeRecordatorio(r: Pick<Recordatorio, 'dia' | 'repeticion' | 'anio' | 'diasSemana'>, hoyStr: string): string | null {
   if (r.dia === null) return null
-  return proximaRepeticion(base(r.dia, r.anio, hoyStr), r.repeticion ?? 'anual', hoyStr, r.diasSemana)
+  const rep = r.repeticion ?? 'anual'
+  return proximaRepeticion(inicio(r.dia, r.anio, rep, hoyStr), rep, hoyStr, r.diasSemana)
 }
 
 /** Días de aviso de un recordatorio: los semanales avisan el mismo día. */

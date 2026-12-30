@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache'
 import { requerirRol, SinPermiso } from '@/auth/session'
 import { getRepo } from '@/data/getRepo'
 import { hoy } from '@/domain/fechas'
+import { conAnioDeInicio } from '@/domain/repeticion'
 import { cambioEdicion, validarRecordatorio, type EntradaRecordatorio } from '@/domain/recordatorios'
 
 type Res = { ok: true } | { ok: false; error: string }
@@ -27,8 +28,10 @@ export async function guardarRecordatorio(id: string | null, entrada: EntradaRec
   const desde = actual?.diasSemana?.length && actual.dia ? `${actual.anio ?? hoy().slice(0, 4)}-${actual.dia}` : hoy()
   const r = validarRecordatorio(entrada, actual !== null && actual.dia === null, desde)
   if (!r.ok) return r
-  if (actual) await repo.recordatorios.update(actual.id, cambioEdicion(actual, r.valor))
-  else await repo.recordatorios.create(r.valor)
+  const anio = conAnioDeInicio(r.valor, actual, hoy())
+  const valor = { ...r.valor, ...(anio !== undefined ? { anio } : {}) }
+  if (actual) await repo.recordatorios.update(actual.id, cambioEdicion(actual, valor))
+  else await repo.recordatorios.create(valor)
   revalidatePath('/recordatorios')
   revalidatePath('/')
   return { ok: true }
