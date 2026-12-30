@@ -1,6 +1,8 @@
 import { cantidad } from './cantidades'
 import type { Recordatorio, Repeticion } from './tipos'
 import { posponerPor, proximaDeRecordatorio, validarDiasSemana } from './repeticion'
+import { agendaInicial, instante } from './avisoHora'
+import { hoyMontevideo } from './fechas'
 import { MESES, validarDiaMes } from './validarFecha'
 
 export function chipAviso(dias: number): string {
@@ -32,12 +34,31 @@ export interface EntradaRecordatorio {
   posponerDias?: number
   /** semanal: días marcados (1 = lunes … 7 = domingo); con días no se piden día, mes ni año y avisa ese mismo día */
   diasSemana?: number[] | null
+  /** HH:MM; vacía = sin hora (aviso diario de las 11) */
+  hora?: string | null
+  /** con hora: minutos antes (falta = a esa hora) */
+  avisoMinutos?: number
 }
 export interface ValorRecordatorio {
   titulo: string; dia: string | null; avisarDiasAntes: number; repeticion: Repeticion; anio?: number; posponerDias: number
   diasSemana?: number[]
+  hora?: string
+  avisoMinutos?: number
 }
 export type ResultadoRecordatorio = { ok: true; valor: ValorRecordatorio } | { ok: false; error: string }
+
+export const HORA = /^([01]\d|2[0-3]):[0-5]\d$/
+const MAX_AVISO_MINUTOS = 525_600
+
+/** La hora y cuánto antes avisar; sin hora, nada. */
+function validarHora(e: EntradaRecordatorio): { ok: true; valor: { hora?: string; avisoMinutos?: number } } | { ok: false; error: string } {
+  const hora = (e.hora ?? '').trim()
+  if (!hora) return { ok: true, valor: {} }
+  if (!HORA.test(hora)) return { ok: false, error: 'Revisá la hora.' }
+  const n = e.avisoMinutos ?? 0
+  if (!Number.isInteger(n) || n < 0 || n > MAX_AVISO_MINUTOS) return { ok: false, error: 'Elegí cuándo avisarte.' }
+  return { ok: true, valor: { hora, avisoMinutos: n } }
+}
 
 const REPS: Repeticion[] = ['nunca', 'diaria', 'semanal', 'mensual', 'anual']
 
@@ -49,6 +70,8 @@ export function validarRecordatorio(e: EntradaRecordatorio, permitirSinFecha = f
   const titulo = typeof e.titulo === 'string' ? e.titulo.trim() : ''
   if (!titulo) return { ok: false, error: 'Escribí el título.' }
   if (titulo.length > MAX_TITULO) return { ok: false, error: `El título puede tener hasta ${MAX_TITULO} letras.` }
+  const h = validarHora(e)
+  if (!h.ok) return h
   if (e.repeticion === 'semanal' && e.diasSemana != null && desde) {
     const ds = validarDiasSemana(e.diasSemana)
     if (!ds.ok) return ds
@@ -56,7 +79,7 @@ export function validarRecordatorio(e: EntradaRecordatorio, permitirSinFecha = f
     if (!Number.isInteger(posponerDias) || posponerDias < 1 || posponerDias > 365) return { ok: false, error: 'Elegí cuánto posponer.' }
     return {
       ok: true,
-      valor: { titulo, dia: desde.slice(5), avisarDiasAntes: 0, repeticion: 'semanal', anio: Number(desde.slice(0, 4)), posponerDias, diasSemana: ds.valor },
+      valor: { titulo, dia: desde.slice(5), avisarDiasAntes: 0, repeticion: 'semanal', anio: Number(desde.slice(0, 4)), posponerDias, diasSemana: ds.valor, ...h.valor },
     }
   }
   let dia: string | null = null
@@ -70,15 +93,45 @@ export function validarRecordatorio(e: EntradaRecordatorio, permitirSinFecha = f
     dia = dm.valor
   }
   const n = e.avisarDiasAntes
-  if (!Number.isInteger(n) || n < 1 || n > 365) return { ok: false, error: 'Los días de aviso tienen que ser entre 1 y 365.' }
+  if (!Number.isInteger(n) || n < 0 || n > 365) return { ok: false, error: 'Los días de aviso tienen que ser entre 0 y 365.' }
   const repeticion = e.repeticion ?? 'anual'
   if (!REPS.includes(repeticion)) return { ok: false, error: 'Elegí si se repite.' }
   const anio = e.anio != null && !Number.isNaN(e.anio) ? e.anio : null
   if (repeticion === 'nunca' && dia !== null && anio === null) return { ok: false, error: 'Elegí el año.' }
   if (anio !== null && (!Number.isInteger(anio) || anio < 1900 || anio > 2200)) return { ok: false, error: 'Revisá el año.' }
+  const bisiesto = anio !== null && ((anio % 4 === 0 && anio % 100 !== 0) || anio % 400 === 0)
+  if (dia === '02-29' && anio !== null && !bisiesto && repeticion === 'nunca') return { ok: false, error: `Febrero de ${anio} no tiene 29 días.` }
   const posponerDias = e.posponerDias ?? 15
   if (!Number.isInteger(posponerDias) || posponerDias < 1 || posponerDias > 365) return { ok: false, error: 'Elegí cuánto posponer.' }
-  return { ok: true, valor: { titulo, dia, avisarDiasAntes: n, repeticion, ...(anio !== null ? { anio } : {}), posponerDias } }
+  return { ok: true, valor: { titulo, dia, avisarDiasAntes: n, repeticion, ...(anio !== null ? { anio } : {}), posponerDias, ...(dia !== null ? h.valor : {}) } }
+}
+
+const conHoraCorta = (hora?: string) => (hora ? hora.slice(0, 5) : '')
+
+/** Si cambia cuándo es (fecha, repetición u hora), sin mirar con cuánta anticipación avisa. */
+function cambiaCuando(v: Partial<ValorRecordatorio>, actual: Recordatorio): boolean {
+  return (v.dia ?? null) !== actual.dia || (v.repeticion ?? 'anual') !== (actual.repeticion ?? 'anual') || (v.anio ?? null) !== (actual.anio ?? null)
+    || (v.diasSemana ?? []).join() !== (actual.diasSemana ?? []).join() || conHoraCorta(v.hora) !== conHoraCorta(actual.hora)
+}
+
+/** Lo que es una sola vez no puede ser en el pasado; al editar uno viejo sin moverlo, sí. */
+export function validarMomento(v: ValorRecordatorio, actual: Recordatorio | null, ahora: Date): { ok: true } | { ok: false; error: string } {
+  if (v.repeticion !== 'nunca' || v.dia === null || (actual && !cambiaCuando(v, actual))) return { ok: true }
+  const fecha = `${v.anio}-${v.dia}`
+  if (fecha < hoyMontevideo(ahora)) return { ok: false, error: 'Esa fecha ya pasó.' }
+  if (v.hora && instante(fecha, v.hora) <= ahora) return { ok: false, error: 'Esa hora ya pasó.' }
+  return { ok: true }
+}
+
+/**
+ * Lo agendado que hay que guardar junto con `v`. Vacío si nunca tuvo hora (así no se nombra ninguna columna nueva) o si
+ * no cambió nada de cuándo avisar.
+ */
+export function agendaAlGuardar(v: ValorRecordatorio, actual: Recordatorio | null, ahora: Date) {
+  if (!v.hora) return actual?.hora ? { hora: null, avisoMinutos: null, avisarEn: null, ocurrencia: null, avisadoDe: null } : {}
+  if (actual?.hora && !cambiaCuando(v, actual) && (v.avisoMinutos ?? 0) === (actual.avisoMinutos ?? 0)) return {}
+  const a = agendaInicial({ id: '', ...v }, ahora)
+  return { avisarEn: a?.avisarEn ?? null, ocurrencia: a?.ocurrencia ?? null, ...(actual ? { avisadoDe: null } : {}) }
 }
 
 /** Hasta cuándo posponer: N días desde hoy, o una fecha elegida (que sea después de hoy). */
@@ -98,6 +151,7 @@ export function cambioEdicion(actual: Recordatorio, v: { titulo: string; dia: st
   const cambia = v.dia !== actual.dia || v.avisarDiasAntes !== actual.avisarDiasAntes
     || (v.repeticion ?? 'anual') !== (actual.repeticion ?? 'anual') || (v.anio ?? null) !== (actual.anio ?? null)
     || (v.diasSemana ?? []).join() !== (actual.diasSemana ?? []).join()
+    || conHoraCorta(v.hora) !== conHoraCorta(actual.hora)
   // sin año (no "nunca"): borrar el que tenía; sin días marcados: borrar los que tenía
   const anio = v.repeticion && v.anio === undefined && actual.anio !== undefined ? { anio: null } : {}
   const dias = v.diasSemana === undefined && actual.diasSemana !== undefined ? { diasSemana: null } : {}

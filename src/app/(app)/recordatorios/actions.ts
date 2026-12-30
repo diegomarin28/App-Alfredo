@@ -2,9 +2,10 @@
 import { revalidatePath } from 'next/cache'
 import { requerirRol, SinPermiso } from '@/auth/session'
 import { getRepo } from '@/data/getRepo'
-import { hoy } from '@/domain/fechas'
+import { ahora, hoy } from '@/domain/fechas'
 import { conAnioDeInicio } from '@/domain/repeticion'
-import { cambioEdicion, validarRecordatorio, type EntradaRecordatorio } from '@/domain/recordatorios'
+import { validarId } from '@/domain/ids'
+import { agendaAlGuardar, cambioEdicion, validarMomento, validarRecordatorio, type EntradaRecordatorio } from '@/domain/recordatorios'
 
 type Res = { ok: true } | { ok: false; error: string }
 
@@ -30,8 +31,23 @@ export async function guardarRecordatorio(id: string | null, entrada: EntradaRec
   if (!r.ok) return r
   const anio = conAnioDeInicio(r.valor, actual, hoy())
   const valor = { ...r.valor, ...(anio !== undefined ? { anio } : {}) }
-  if (actual) await repo.recordatorios.update(actual.id, cambioEdicion(actual, valor))
-  else await repo.recordatorios.create(valor)
+  const m = validarMomento(valor, actual, ahora())
+  if (!m.ok) return m
+  if (valor.hora && !(await repo.soportaHoras())) return { ok: false, error: 'Todavía no se puede elegir la hora.' }
+  const agenda = agendaAlGuardar(valor, actual, ahora())
+  if (actual) await repo.recordatorios.update(actual.id, { ...cambioEdicion(actual, valor), ...agenda })
+  else await repo.recordatorios.create({ ...valor, ...(agenda.avisarEn && agenda.ocurrencia ? { avisarEn: agenda.avisarEn, ocurrencia: agenda.ocurrencia } : {}) })
+  revalidatePath('/recordatorios')
+  revalidatePath('/')
+  return { ok: true }
+}
+
+export async function borrarRecordatorio(id: string): Promise<Res> {
+  const p = await permitido()
+  if (!p.ok) return p
+  const repo = getRepo()
+  if (!validarId(id) || !(await repo.recordatorios.get(id))) return { ok: false, error: 'Ese recordatorio ya no está.' }
+  await repo.recordatorios.remove(id)
   revalidatePath('/recordatorios')
   revalidatePath('/')
   return { ok: true }

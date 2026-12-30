@@ -47,7 +47,9 @@ describe('validarRecordatorio', () => {
     expect(validarRecordatorio({ titulo: ' ', dia: 3, mes: 4, avisarDiasAntes: 30 }).ok).toBe(false)
     expect(validarRecordatorio({ titulo: 'x'.repeat(81), dia: 3, mes: 4, avisarDiasAntes: 30 }).ok).toBe(false)
     expect(validarRecordatorio({ titulo: 'a', dia: 31, mes: 4, avisarDiasAntes: 30 }).ok).toBe(false)
-    expect(validarRecordatorio({ titulo: 'a', dia: 3, mes: 4, avisarDiasAntes: 0 }).ok).toBe(false)
+    expect(validarRecordatorio({ titulo: 'a', dia: 3, mes: 4, avisarDiasAntes: 0 }).ok).toBe(true) // el mismo día
+    expect(validarRecordatorio({ titulo: 'a', dia: 3, mes: 4, avisarDiasAntes: -1 }).ok).toBe(false)
+    expect(validarRecordatorio({ titulo: 'a', dia: 3, mes: 4, avisarDiasAntes: NaN }).ok).toBe(false)
     expect(validarRecordatorio({ titulo: 'a', dia: 3, mes: 4, avisarDiasAntes: 366 }).ok).toBe(false)
     expect(validarRecordatorio({ titulo: 'a', dia: 3, mes: 4, avisarDiasAntes: 2.5 }).ok).toBe(false)
     expect(validarRecordatorio({ titulo: 5 as unknown as string, dia: 3, mes: 4, avisarDiasAntes: 30 }).ok).toBe(false)

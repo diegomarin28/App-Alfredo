@@ -17,7 +17,7 @@ export function claveAviso(dias: number): string {
 
 /** Días de aviso según la opción; "otro": N en la unidad elegida. */
 export function diasAviso(aviso: string, otro: string, unidad: UnidadAviso = 'dias'): number {
-  if (aviso === 'otro') return Number(otro) * POR_UNIDAD[unidad]
+  if (aviso === 'otro') return otro.trim() ? Number(otro) * POR_UNIDAD[unidad] : NaN // vacío no es "el mismo día"
   return OPCIONES_AVISO.find((o) => o.clave === aviso)!.dias
 }
 
