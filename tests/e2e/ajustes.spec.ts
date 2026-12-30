@@ -71,3 +71,19 @@ test('Ajustes: Salir cierra la sesión y vuelve a Entrar', async ({ page }) => {
   await page.goto('/ajustes')
   await expect(page).toHaveURL(/\/entrar/)
 })
+
+test('Ajustes: con los avisos ya activados lo muestra al abrir', async ({ page }) => {
+  await resetear(page)
+  await entrarComo(page, 'owner')
+  await page.addInitScript(() => {
+    const sub = { options: { applicationServerKey: null }, toJSON: () => ({ endpoint: 'https://push.example/1', keys: { p256dh: 'p', auth: 'a' } }) }
+    const reg = { pushManager: { getSubscription: async () => sub } }
+    Object.defineProperty(navigator, 'standalone', { configurable: true, value: true })
+    Object.defineProperty(window, 'Notification', { configurable: true, value: { permission: 'granted' } })
+    Object.defineProperty(window, 'PushManager', { configurable: true, value: class {} })
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { register: async () => reg, ready: Promise.resolve(reg) } })
+  })
+  await page.goto('/ajustes')
+  await expect(page.getByRole('status').filter({ hasText: 'Activados' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Activar avisos' })).toHaveCount(0)
+})

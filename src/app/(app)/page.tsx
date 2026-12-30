@@ -1,10 +1,12 @@
 import Link from 'next/link'
 import { getSesion } from '@/auth/session'
 import { getRepo } from '@/data/getRepo'
+import type { Repo } from '@/data/repo'
 import { fotoDelDia } from '@/domain/fotoDelDia'
 import { saludoDelMomento } from '@/domain/detalles'
 import Actualizar from '@/components/Actualizar'
-import { hoy, proximosCumples, vencimientosProximos } from '@/domain/fechas'
+import EstadoAvisos from '@/components/EstadoAvisos'
+import { ahora, hoy, proximosCumples, vencimientosProximos } from '@/domain/fechas'
 import { EmptyState, IconoTile, Lista, clasesSeparador } from '@/components/ui'
 import { cantidad, enDias, textoEdad } from '@/domain/cantidades'
 import { Icono, type NombreIcono } from '@/components/iconos'
@@ -51,6 +53,17 @@ function Proximo({ href, icono, tono, titulo, detalle, urgente = false }: {
   )
 }
 
+/** Un aviso con hora que lleva más de 10 minutos sin salir: el reloj no está andando. Si no se puede saber, no alarma. */
+async function hayAtrasados(repo: Repo): Promise<boolean> {
+  try {
+    if (!(await repo.soportaHoras())) return false
+    return (await repo.recordatoriosPorAvisar(new Date(ahora().getTime() - 10 * 60_000).toISOString())).length > 0
+  } catch (e) {
+    console.error('[inicio] no se pudieron mirar los avisos atrasados', e)
+    return false
+  }
+}
+
 export default async function Inicio() {
   const repo = getRepo()
   const hoyStr = hoy()
@@ -62,7 +75,7 @@ export default async function Inicio() {
     repo.fotos.list(),
     repo.fechas.list(),
     sesionP.then((s) => (s?.rol === 'owner'
-      ? Promise.all([repo.vencimientos.list(), repo.pendientes.list(), repo.serviciosCasa.list(), repo.contactos.list(), repo.gruposContacto.list()])
+      ? Promise.all([repo.vencimientos.list(), repo.pendientes.list(), repo.serviciosCasa.list(), repo.contactos.list(), repo.gruposContacto.list(), hayAtrasados(repo)])
       : null)),
     sesionP.then((s) => (s?.rol === 'familia' ? repo.recordatorios.list() : null)),
   ])
@@ -105,6 +118,7 @@ export default async function Inicio() {
   const cumple = proximosCumples(fechas.filter((f) => f.tipo === 'cumple'), hoyStr)[0]
   const venc = delOwner ? vencimientosProximos(delOwner[0], hoyStr)[0] : undefined
   const abiertos = delOwner ? delOwner[1].filter((p) => !p.hecho).length : 0
+  const atrasado = delOwner?.[5] ?? false
   // "Para completar" (ronda 5, punto 9): cumpleaños sin fecha, servicios sin número, contactos sin teléfono
   const [servicios, contactos, grupos] = delOwner ? [delOwner[2], delOwner[3], delOwner[4]] : [[], [], []]
   const completar: FilaCompletar[] = paraCompletar({ fechas, servicios, contactos }).map((i) => {
@@ -134,6 +148,9 @@ export default async function Inicio() {
           <Icono nombre="tuerca" tamano={24} />
         </Link>
       </header>
+
+      <EstadoAvisos vapidPublica={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? ''} />
+      {atrasado && <p role="status" className="rounded-2xl bg-urg-bg p-4 text-base text-urg-tx">Hay un aviso atrasado. Avisale a Diego.</p>}
 
       <section aria-label="Foto del día">
         {fotoUrl ? (

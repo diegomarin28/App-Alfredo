@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { entrarComo, resetear } from './helpers'
 
 const HOY = '2026-11-22'
@@ -145,4 +145,44 @@ test('accesos: 7 con Fotos al final a todo el ancho; "Tareas pendientes" entra e
     })
     expect(ok, nombre).toBe(true)
   }
+})
+
+/** La app abierta desde el ícono, con ese permiso de avisos. */
+const instalada = (page: Page, permiso: string) => page.addInitScript((p) => {
+  Object.defineProperty(navigator, 'standalone', { configurable: true, value: true })
+  Object.defineProperty(window, 'Notification', { configurable: true, value: { permission: p, requestPermission: async () => 'denied' } })
+  if (!('PushManager' in window)) Object.defineProperty(window, 'PushManager', { configurable: true, value: class {} })
+}, permiso)
+
+test('avisos apagados: lo dice en Inicio solo con la app instalada, y solo a Alfredo', async ({ page }) => {
+  await resetear(page)
+  await entrarComo(page, 'owner')
+  await page.goto('/')
+  await page.waitForLoadState('networkidle')
+  await expect(page.getByText('Los avisos están apagados')).toHaveCount(0)
+  await instalada(page, 'default')
+  await page.reload()
+  await expect(page.getByText('Los avisos están apagados')).toBeVisible()
+  await page.getByRole('button', { name: 'Activar' }).click()
+  await expect(page.getByText(/Configuración del iPhone/)).toBeVisible()
+  await entrarComo(page, 'familia')
+  await page.goto('/')
+  await page.waitForLoadState('networkidle')
+  await expect(page.getByText('Los avisos están apagados')).toHaveCount(0)
+})
+
+test('un aviso que no salió en más de 10 minutos: lo dice', async ({ page }) => {
+  const con = (avisarEn: string) => ({
+    ahora: '2026-12-30T13:20:00.000Z',
+    datos: { recordatorios: [{ titulo: 'Médico', dia: '12-30', anio: 2026, repeticion: 'nunca', avisarDiasAntes: 0, hora: '10:00', avisoMinutos: 0, avisarEn, ocurrencia: avisarEn }] },
+  })
+  await resetear(page, con('2026-12-30T13:11:00.000Z'))
+  await entrarComo(page, 'owner')
+  await page.goto('/')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(page.getByText('Hay un aviso atrasado')).toHaveCount(0)
+  await resetear(page, con('2026-12-30T13:09:00.000Z'))
+  await entrarComo(page, 'owner')
+  await page.goto('/')
+  await expect(page.getByText('Hay un aviso atrasado. Avisale a Diego.')).toBeVisible()
 })

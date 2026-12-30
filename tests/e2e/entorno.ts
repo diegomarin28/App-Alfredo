@@ -3,6 +3,7 @@ export const ENTORNO_E2E = {
   DATA_BACKEND: 'memory',
   ENABLE_TEST_ROUTES: '1',
   AI_BACKEND: 'fake',
+  NEXT_PUBLIC_VAPID_PUBLIC_KEY: 'AQID', // de mentira: el envío es falso
   SETUP_CODE: 'codigo-de-prueba-e2e-1234567',
   SESSION_SECRET: 'secreto-de-desarrollo-solo-para-pruebas-e2e-0123456789',
   FAMILY_CODE: 'familia-prueba-e2e-4567890',
