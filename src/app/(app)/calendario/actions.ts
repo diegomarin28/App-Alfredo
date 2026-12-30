@@ -3,7 +3,9 @@ import { revalidatePath } from 'next/cache'
 import { requerirRol, SinPermiso } from '@/auth/session'
 import { getRepo } from '@/data/getRepo'
 import { hoy } from '@/domain/fechas'
+import { conAnioDeInicio } from '@/domain/repeticion'
 import { validarId } from '@/domain/ids'
+import type { Fecha } from '@/domain/tipos'
 import { validarFecha, type EntradaFecha } from '@/domain/validarFecha'
 
 type Res = { ok: true } | { ok: false; error: string }
@@ -18,13 +20,21 @@ async function permitido(): Promise<Res> {
   }
 }
 
+/** Desde qué año se repite una "Otra" (los cumpleaños no llevan). */
+function anioDeOtra(v: Omit<Fecha, 'id'>, actual: Fecha | null, hoyStr: string): number | undefined {
+  if (v.tipo !== 'otra') return undefined
+  const antes = actual?.tipo === 'otra' ? { dia: actual.dia, repeticion: actual.repeticion, anio: actual.anioEvento } : null
+  return conAnioDeInicio({ dia: v.dia, repeticion: v.repeticion, anio: v.anioEvento }, antes, hoyStr)
+}
+
 export async function agregarFecha(entrada: EntradaFecha): Promise<Res> {
   const p = await permitido()
   if (!p.ok) return p
   const hoyStr = hoy()
   const r = validarFecha(entrada, Number(hoyStr.slice(0, 4)), hoyStr)
   if (!r.ok) return r
-  await (await getRepo()).fechas.create(r.valor)
+  const anioEvento = anioDeOtra(r.valor, null, hoyStr)
+  await (await getRepo()).fechas.create({ ...r.valor, ...(anioEvento !== undefined ? { anioEvento } : {}) })
   revalidatePath('/calendario')
   revalidatePath('/')
   return { ok: true }
@@ -61,7 +71,7 @@ export async function editarFecha(id: string, entrada: EntradaFecha): Promise<Re
     anioNacimiento: v.anioNacimiento ?? null,
     // la columna no acepta null: el cumpleaños es siempre todos los años
     repeticion: v.repeticion ?? 'anual',
-    anioEvento: inicio ? inicio.anioEvento : v.anioEvento ?? null,
+    anioEvento: inicio ? inicio.anioEvento : anioDeOtra(v, actual, hoyStr) ?? null,
     hora: v.hora ?? null,
     diasSemana: v.diasSemana ?? null,
   })
