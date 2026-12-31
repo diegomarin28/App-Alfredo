@@ -120,6 +120,19 @@ describe('rutas del reloj', () => {
     const res = await manejarCronPorHora(pedir('Bearer s3cret'), { repo, push, ahora: t('2026-12-31 09:00') })
     expect(await res.json()).toEqual({ vencidos: 1, enviados: 1 })
   })
+  it('con el secreto propio de la base también manda; con uno parecido no', async () => {
+    await crear()
+    const propio = 'ab12'.repeat(16)
+    repo.secretoReloj = propio
+    const pedirCon = (s: string) => manejarCronPorHora(pedir(`Bearer ${s}`), { repo, push, ahora: t('2026-12-31 09:00') })
+    expect((await pedirCon('ab13'.repeat(16))).status).toBe(401)
+    expect(await (await pedirCon(propio)).json()).toEqual({ vencidos: 1, enviados: 1 })
+  })
+  it('lo que no tiene forma de secreto ni se consulta en la base', async () => {
+    const mirar = vi.spyOn(repo, 'esSecretoReloj')
+    expect((await manejarCronPorHora(pedir('Bearer otro'), { repo, push, ahora: t('2026-12-31 09:00') })).status).toBe(401)
+    expect(mirar).not.toHaveBeenCalled()
+  })
   it('el cron diario no repite los que tienen hora, y manda los atrasados', async () => {
     const r = await crear()
     expect(avisosDelDia({ fechas: [], vencimientos: [], recordatorios: [r] }, '2026-12-31')).toEqual([])

@@ -65,7 +65,7 @@ Pasos, **en este orden**:
 
 1. En Supabase > SQL Editor, correr `supabase/migrations/0011_recordatorios_hora.sql`. No cambia ningún recordatorio que ya exista, y la versión anterior de la app sigue andando con esa base. Hasta este paso, la app no ofrece hora.
 2. Desplegar esta versión.
-3. Copiar `supabase/manual/reloj_recordatorios.sql` en el SQL Editor, reemplazar `<URL>` (la dirección final de la app, sin barra al final y que no redirija) y `<CRON_SECRET>` (el mismo valor que en Vercel) y correrlo. **No guardar el archivo con el secreto adentro.**
+3. Correr `supabase/migrations/0012_reloj_recordatorios.sql`. La base genera sola el secreto del reloj (queda en Vault; no hay que copiar nada). Si cambia la dirección de la app, corregirla ahí (la final, sin barra y que no redirija) y volver a correrlo entero.
 4. Crear un recordatorio para dentro de 2 minutos y ver que llegue.
 
 **No dejes mucho tiempo entre los pasos 1 y 3:** con la migración aplicada la app ya ofrece hora, y sin el reloj esos avisos recién salen con el cron de las 11 (la app muestra "Hay un aviso atrasado").

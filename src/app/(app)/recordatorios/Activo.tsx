@@ -60,7 +60,7 @@ function HojaPosponer({ item, onCerrar, onElegir }: { item: ItemActivo | null; o
 const CUANTO_HORA: readonly (readonly [CuantoHora, string])[] = [['10min', '10 minutos'], ['1hora', '1 hora'], ['manana', 'Mañana a la misma hora']]
 
 /** Lo que contesta la app: cómo estaba y cómo quedó, para Deshacer. */
-interface Respuesta { antes: Antes; despues: Antes; vuelve?: string; sinAvisoALaHora?: boolean }
+interface Respuesta { antes: Antes; despues: Antes; vuelve?: string; avisaALaHora?: boolean }
 
 /** Con hora: se abre sola al tocar la notificación. Un toque alcanza. */
 function HojaHora({ item, onCerrar, onListo, onElegir }: {
@@ -127,7 +127,7 @@ export default function ListaActivos({ items, abrir }: { items: ItemActivo[]; ab
       const r = await pedir(id, { accion: a, ...cuanto })
       if (!r) return
       const msg = a === 'resolver'
-        ? r.sinAvisoALaHora ? '¡Listo! Ya no te aviso a la hora.' : '¡Listo!'
+        ? r.avisaALaHora ? '¡Listo! Igual te aviso a la hora.' : '¡Listo!'
         : cuanto && 'cuanto' in cuanto
           ? `Te lo recuerdo de nuevo ${(r.vuelve ?? '').replace(/^./, (l) => l.toLowerCase())}.`
           : cuanto && 'hasta' in cuanto

@@ -81,9 +81,13 @@ describe('listoHora', () => {
     const r = { ...diario, avisarEn: iso('2026-12-30 09:00'), ocurrencia: iso('2026-12-30 09:00') }
     expect(listoHora(r, t('2026-12-30 08:00'))).toMatchObject({ avisarEn: iso('2026-12-31 09:00'), ocurrencia: iso('2026-12-31 09:00') })
   })
-  it('Listo en el aviso del día antes: no vuelve a avisar por esa vez', () => {
+  it.each([{}, { dia: '12-01', repeticion: 'diaria' as const }])('Listo en el aviso del día antes: igual avisa a la hora %j', (x) => {
+    const r = rec({ avisoMinutos: 1440, avisadoDe: iso('2026-12-31 09:00'), avisarEn: iso('2026-12-31 09:00'), ocurrencia: iso('2026-12-31 09:00'), ...x })
+    expect(listoHora(r, t('2026-12-30 09:05'))).toEqual({ avisadoDe: null })
+  })
+  it('Listo cuando ya pasó la hora y el segundo aviso no llegó a salir: lo cierra', () => {
     const r = rec({ avisoMinutos: 1440, avisadoDe: iso('2026-12-31 09:00'), avisarEn: iso('2026-12-31 09:00'), ocurrencia: iso('2026-12-31 09:00') })
-    expect(listoHora(r, t('2026-12-30 09:05'))).toEqual({ avisadoDe: null, avisarEn: null, ocurrencia: null, demoradoDesde: null, resueltoAnio: 2026 })
+    expect(listoHora(r, t('2026-12-31 09:01'))).toMatchObject({ avisarEn: null, resueltoAnio: 2026 })
   })
   it('una vez, ya avisado: resuelto y sin nada agendado', () => {
     expect(listoHora(rec({ avisadoDe: iso('2026-12-31 09:00') }), t('2027-01-02 09:05'))).toEqual({ avisadoDe: null, avisarEn: null, ocurrencia: null, demoradoDesde: null, resueltoAnio: 2026 })

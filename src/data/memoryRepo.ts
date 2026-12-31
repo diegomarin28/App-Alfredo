@@ -104,6 +104,8 @@ export class MemoryRepo implements Repo {
 
   /** Solo pruebas: false simula la base sin la migración 0011. */
   conHoras = true
+  /** Solo pruebas: el que en Supabase genera la migración 0012. */
+  secretoReloj: string | null = null
 
   private config: Config = { ...CONFIG_POR_DEFECTO }
   private archivos = new Map<string, { bytes: Uint8Array; tipo: string }>()
@@ -119,6 +121,7 @@ export class MemoryRepo implements Repo {
   /** Borra todo y deja la config por defecto. */
   vaciar(): void {
     this.conHoras = true
+    this.secretoReloj = null
     for (const e of ENTIDADES) (this[e as Entidad] as unknown as TablaMemoria<never>).vaciar()
     this.config = { ...CONFIG_POR_DEFECTO }
     this.archivos.clear()
@@ -143,6 +146,10 @@ export class MemoryRepo implements Repo {
   async cambiarSiAvisa(id: string, esperado: string, cambio: Cambio<Recordatorio>): Promise<boolean> {
     const tabla = this.recordatorios as unknown as TablaMemoria<Recordatorio>
     return tabla.cambiarSi(id, (f) => Date.parse(String(f.avisarEn)) === Date.parse(esperado), cambio)
+  }
+
+  async esSecretoReloj(secreto: string): Promise<boolean> {
+    return this.secretoReloj !== null && secreto === this.secretoReloj
   }
 
   async getConfig(): Promise<Config> {

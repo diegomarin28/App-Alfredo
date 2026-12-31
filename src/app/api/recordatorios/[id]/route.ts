@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { requerirRol, SinPermiso } from '@/auth/session'
 import { getRepo } from '@/data/getRepo'
-import { esCuantoHora, listoHora, posponerHora, textoCuando } from '@/domain/avisoHora'
+import { esCuantoHora, faltaElDeLaHora, listoHora, posponerHora, textoCuando } from '@/domain/avisoHora'
 import { ahora, hoy, posponer, resolver } from '@/domain/fechas'
 import { antesDe, cambioResolver, destinoPosponer, mismoEstado, validarAccion, validarAntes } from '@/domain/recordatorios'
 
@@ -54,11 +54,9 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     patch = cambioResolver(resolver(actual, hoy()))
   }
   const guardado = await repo.recordatorios.update(id, patch)
-  const vez = actual.avisadoDe ?? actual.ocurrencia
   return NextResponse.json({
     ...guardado, antes: antesDe(actual), despues: antesDe(guardado),
     ...(actual.hora && accion === 'posponer' && guardado.avisarEn ? { vuelve: textoCuando(guardado.avisarEn, ahora()) } : {}),
-    // "Listo" con el aviso adelantado, cuando todavía faltaba el de la hora
-    ...(actual.hora && accion === 'resolver' && actual.avisadoDe && Date.parse(vez!) > ahora().getTime() ? { sinAvisoALaHora: true } : {}),
+    ...(actual.hora && accion === 'resolver' && faltaElDeLaHora(actual, ahora()) ? { avisaALaHora: true } : {}),
   })
 }

@@ -19,6 +19,13 @@ export function autorizado(req: Request): boolean {
   return igualesConstante(req.headers.get('authorization') ?? '', `Bearer ${secreto}`)
 }
 
+/** El reloj de Supabase usa un secreto propio, que genera la base y nadie tiene que copiar; también vale el de Vercel. */
+export async function autorizadoReloj(req: Request, repo: Repo): Promise<boolean> {
+  if (autorizado(req)) return true
+  const secreto = /^Bearer ([0-9a-f]{64})$/.exec(req.headers.get('authorization') ?? '')?.[1]
+  return secreto !== undefined && repo.esSecretoReloj(secreto)
+}
+
 /** Con `ahora`, además manda los recordatorios con hora atrasados (respaldo si el reloj de cada minuto no anda). */
 export async function manejarCron(req: Request, deps: { repo: Repo; push: PushSender; hoy: string; ahora?: Date }) {
   if (!autorizado(req)) return NextResponse.json({ error: 'No autorizado.' }, { status: 401 })
@@ -45,6 +52,6 @@ export async function manejarCron(req: Request, deps: { repo: Repo; push: PushSe
 }
 
 export async function manejarCronPorHora(req: Request, deps: { repo: Repo; push: PushSender; ahora: Date }) {
-  if (!autorizado(req)) return NextResponse.json({ error: 'No autorizado.' }, { status: 401 })
+  if (!(await autorizadoReloj(req, deps.repo))) return NextResponse.json({ error: 'No autorizado.' }, { status: 401 })
   return NextResponse.json(await enviarPorHora(deps))
 }

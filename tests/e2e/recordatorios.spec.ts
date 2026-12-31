@@ -377,14 +377,15 @@ test('Deshacer no pisa lo que cambió después', async ({ page }) => {
   expect(r.antes).toMatchObject({ avisarEn: '2026-12-30T18:30:00.000Z' }) // sigue agendado a las 15:30
 })
 
-test('"Listo" en el aviso de 1 día antes dice que ya no avisa a la hora, y se puede deshacer', async ({ page }) => {
+test('"Listo" en el aviso de 1 día antes: igual avisa a la hora, y se puede deshacer', async ({ page }) => {
   await resetear(page, { ahora: AHORA, sinSeed: true, datos: { recordatorios: [{
     ...CON_HORA, dia: '12-31', avisoMinutos: 1440, avisadoDe: '2026-12-31T13:00:00.000Z', ocurrencia: '2026-12-31T13:00:00.000Z', avisarEn: '2026-12-31T13:00:00.000Z',
   }] } })
   await entrarComo(page, 'owner')
   await page.goto('/recordatorios?id=h1')
   await page.getByRole('dialog', { name: 'Llamar al médico' }).getByRole('button', { name: 'Listo' }).click()
-  await expect(page.getByText('¡Listo! Ya no te aviso a la hora.')).toBeVisible()
+  await expect(page.getByText('¡Listo! Igual te aviso a la hora.')).toBeVisible()
+  await expect(activo(page, 'Llamar al médico')).toHaveCount(0)
   await page.getByRole('button', { name: 'Deshacer' }).click()
   await expect(activo(page, 'Llamar al médico')).toContainText('Mañana a las 10:00')
 })

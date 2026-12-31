@@ -77,9 +77,15 @@ export function posponerHora(r: Recordatorio, cuanto: CuantoHora, ahora: Date): 
 
 const mismoInstante = (a?: string, b?: string) => !!a && !!b && Date.parse(a) === Date.parse(b)
 
-/** "Listo": cierra la vez avisada (o la próxima, si todavía no avisó) y deja agendada la que sigue. */
+/** Ya salió el aviso adelantado y todavía falta, para la misma vez, el de la hora. */
+export function faltaElDeLaHora(r: Recordatorio, ahora: Date): boolean {
+  return mismoInstante(r.avisadoDe, r.ocurrencia) && !!r.avisarEn && Date.parse(r.avisarEn) > ahora.getTime()
+}
+
+/** "Listo": cierra la vez avisada (o la próxima, si todavía no avisó) y deja agendada la que sigue. En el aviso adelantado, igual avisa a la hora. */
 export function listoHora(r: Recordatorio, ahora: Date): CambioAgenda {
   const vez = r.avisadoDe ?? r.ocurrencia
+  if (faltaElDeLaHora(r, ahora)) return { avisadoDe: null }
   if ((r.repeticion ?? 'anual') === 'nunca') {
     const anio = vez ? Number(hoyMontevideo(new Date(vez)).slice(0, 4)) : r.anio
     return { avisadoDe: null, avisarEn: null, ocurrencia: null, demoradoDesde: null, ...(anio ? { resueltoAnio: anio } : {}) }

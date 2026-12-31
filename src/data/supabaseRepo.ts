@@ -168,6 +168,13 @@ export class SupabaseRepo implements Repo {
     return (data ?? []).length > 0
   }
 
+  async esSecretoReloj(secreto: string): Promise<boolean> {
+    const { data, error } = await this.db.rpc('es_secreto_reloj', { secreto })
+    if (error?.code === 'PGRST202') return false // sin la migración 0012
+    falla(error, 'es_secreto_reloj')
+    return data === true
+  }
+
   async getConfig(): Promise<Config> {
     const { data, error } = await this.db.from('config').select('*').eq('id', 1).single()
     falla(error, 'config.get')

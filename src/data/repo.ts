@@ -49,6 +49,8 @@ export interface Repo {
   hayAvisoAtrasado(desdeIso: string): Promise<boolean>
   /** Cambia el recordatorio solo si su `avisarEn` sigue siendo `esperado` (atómico). Devuelve si lo cambió. */
   cambiarSiAvisa(id: string, esperado: string, cambio: Cambio<Recordatorio>): Promise<boolean>
+  /** Si es el secreto que la base generó para su reloj (migración 0012). */
+  esSecretoReloj(secreto: string): Promise<boolean>
   getConfig(): Promise<Config>
   setConfig(patch: Partial<Config>): Promise<Config>
   /** path debe empezar con `fotos/` o `documentos/`. Devuelve el path. */
@@ -58,7 +60,7 @@ export interface Repo {
   removeArchivo(path: string): Promise<void>
 }
 
-export type Entidad = Exclude<keyof Repo, 'soportaHoras' | 'recordatoriosPorAvisar' | 'hayAvisoAtrasado' | 'cambiarSiAvisa' | 'getConfig' | 'setConfig' | 'uploadArchivo' | 'urlArchivo' | 'removeArchivo'>
+export type Entidad = Exclude<keyof Repo, 'soportaHoras' | 'recordatoriosPorAvisar' | 'hayAvisoAtrasado' | 'cambiarSiAvisa' | 'esSecretoReloj' | 'getConfig' | 'setConfig' | 'uploadArchivo' | 'urlArchivo' | 'removeArchivo'>
 
 export const ENTIDADES: Entidad[] = [
   'fechas', 'recordatorios', 'vencimientos', 'personasCasa', 'eventosCasa',
